@@ -118,3 +118,30 @@
   }
 }
 
+
+/* Refined application shell and accessible interaction states */
+.sl-main-content {
+  animation: sl-content-in 260ms ease-out both;
+}
+
+@keyframes sl-content-in {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.sl-main-content :is(button, a, input, select, textarea):focus-visible {
+  outline: 3px solid rgba(217, 139, 167, 0.28);
+  outline-offset: 2px;
+}
+
+.sl-main-content .rounded-2xl.border,
+.sl-main-content .rounded-xl.border {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .sl-main-content {
+    padding-top: 1.15rem;
+    padding-bottom: 2rem;
+  }
+}
