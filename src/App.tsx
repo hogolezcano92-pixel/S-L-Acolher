@@ -1,0 +1,191 @@
+import React, { useEffect, useState } from 'react';
+import {
+  Activity,
+  AlertTriangle,
+  BarChart3,
+  BookOpen,
+  CalendarClock,
+  ClipboardCheck,
+  Clock,
+  FileText,
+  History,
+  Home,
+  LayoutDashboard,
+  Megaphone,
+  Repeat,
+  Settings,
+  Stethoscope,
+  UserCheck,
+  Users,
+} from 'lucide-react';
+import { AppShell, type NavItem } from './components/AppShell.tsx';
+import { FamiliarPortal } from './components/familiar/FamiliarPortal.tsx';
+import { AttendanceMonitorView } from './components/gestao/AttendanceMonitorView.tsx';
+import { CareRecordsManagerView } from './components/gestao/CareRecordsManagerView.tsx';
+import { DocumentsView } from './components/gestao/DocumentsView.tsx';
+import { FamilyView } from './components/gestao/FamilyView.tsx';
+import { GestaoDashboard } from './components/gestao/GestaoDashboard.tsx';
+import { IncidentsView } from './components/gestao/IncidentsView.tsx';
+import { PatientsView } from './components/gestao/PatientsView.tsx';
+import { ProfessionalsView } from './components/gestao/ProfessionalsView.tsx';
+import { ReportsView } from './components/gestao/ReportsView.tsx';
+import { SettingsView } from './components/gestao/SettingsView.tsx';
+import { ShiftsView } from './components/gestao/ShiftsView.tsx';
+import { LoginView } from './components/LoginView.tsx';
+import { ProfissionalPortal } from './components/profissional/ProfissionalPortal.tsx';
+import { apiFetch, setSessionToken } from './lib/api.ts';
+import type { AuthProfile, NotificationItem } from './types.ts';
+
+const GESTAO_NAV: NavItem[] = [
+  { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
+  { id: 'patients', label: 'Pacientes', icon: <Users className="w-4 h-4" /> },
+  { id: 'professionals', label: 'Profissionais', icon: <Stethoscope className="w-4 h-4" /> },
+  { id: 'family', label: 'Familiares', icon: <UserCheck className="w-4 h-4" /> },
+  { id: 'shifts', label: 'Escalas e plantões', icon: <CalendarClock className="w-4 h-4" /> },
+  { id: 'attendance', label: 'Check-in / Check-out', icon: <Clock className="w-4 h-4" /> },
+  { id: 'records', label: 'Registros de atendimento', icon: <ClipboardCheck className="w-4 h-4" /> },
+  { id: 'incidents', label: 'Ocorrências', icon: <AlertTriangle className="w-4 h-4" /> },
+  { id: 'reports', label: 'Relatórios', icon: <BarChart3 className="w-4 h-4" /> },
+  { id: 'documents', label: 'Documentos', icon: <FileText className="w-4 h-4" /> },
+  { id: 'settings', label: 'Configurações', icon: <Settings className="w-4 h-4" /> },
+];
+
+const PROFISSIONAL_NAV: NavItem[] = [
+  { id: 'dashboard', label: 'Meu painel', icon: <LayoutDashboard className="w-4 h-4" /> },
+  { id: 'schedule', label: 'Minha escala', icon: <CalendarClock className="w-4 h-4" /> },
+  { id: 'patients', label: 'Meus pacientes', icon: <Users className="w-4 h-4" /> },
+  { id: 'checkin', label: 'Check-in / Check-out', icon: <Clock className="w-4 h-4" /> },
+  { id: 'diary', label: 'Diário de atendimento', icon: <BookOpen className="w-4 h-4" /> },
+  { id: 'vitals', label: 'Sinais vitais', icon: <Activity className="w-4 h-4" /> },
+  { id: 'incidents', label: 'Ocorrências', icon: <AlertTriangle className="w-4 h-4" /> },
+  { id: 'handover', label: 'Passagem de plantão', icon: <Repeat className="w-4 h-4" /> },
+  { id: 'history', label: 'Meu histórico', icon: <History className="w-4 h-4" /> },
+];
+
+const FAMILIAR_NAV: NavItem[] = [
+  { id: 'home', label: 'Início', icon: <Home className="w-4 h-4" /> },
+  { id: 'shifts', label: 'Plantões', icon: <CalendarClock className="w-4 h-4" /> },
+  { id: 'records', label: 'Registros de atendimento', icon: <ClipboardCheck className="w-4 h-4" /> },
+  { id: 'vitals', label: 'Sinais vitais', icon: <Activity className="w-4 h-4" /> },
+  { id: 'incidents', label: 'Ocorrências', icon: <AlertTriangle className="w-4 h-4" /> },
+  { id: 'history', label: 'Histórico', icon: <History className="w-4 h-4" /> },
+  { id: 'documents', label: 'Documentos', icon: <FileText className="w-4 h-4" /> },
+  { id: 'announcements', label: 'Comunicados', icon: <Megaphone className="w-4 h-4" /> },
+];
+
+export default function App() {
+  const [profile, setProfile] = useState<AuthProfile | null>(null);
+  const [activeTab, setActiveTab] = useState<string>('dashboard');
+  const [redirectNotice, setRedirectNotice] = useState<string | null>(null);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+
+  const loadNotifications = async () => {
+    try {
+      const res = await apiFetch<{ notifications: NotificationItem[] }>('/api/notifications');
+      setNotifications(res.notifications);
+    } catch {
+      // Ignore transient notification fetch failure
+    }
+  };
+
+  useEffect(() => {
+    if (!profile) return;
+    loadNotifications();
+    const timer = window.setInterval(loadNotifications, 25000);
+    return () => window.clearInterval(timer);
+  }, [profile]);
+
+  const handleAuthenticated = (nextProfile: AuthProfile, notice: string | null) => {
+    setProfile(nextProfile);
+    setRedirectNotice(notice);
+    setActiveTab(nextProfile.role === 'familiar' ? 'home' : 'dashboard');
+  };
+
+  const handleLogout = () => {
+    setSessionToken(null);
+    setProfile(null);
+    setNotifications([]);
+    setRedirectNotice(null);
+  };
+
+  const handleMarkRead = async (id: string) => {
+    await apiFetch(`/api/notifications/${id}/read`, { method: 'PATCH' });
+    setNotifications((prev) =>
+      prev.map((n) => (n.id === id ? { ...n, is_read: 1 } : n)),
+    );
+  };
+
+  const handleMarkAllRead = async () => {
+    await apiFetch('/api/notifications/read-all', { method: 'PATCH' });
+    setNotifications((prev) => prev.map((n) => ({ ...n, is_read: 1 })));
+  };
+
+  if (!profile) {
+    return <LoginView onAuthenticated={handleAuthenticated} />;
+  }
+
+  const navItems =
+    profile.role === 'gestao'
+      ? GESTAO_NAV
+      : profile.role === 'profissional'
+        ? PROFISSIONAL_NAV
+        : FAMILIAR_NAV;
+
+  return (
+    <AppShell
+      profile={profile}
+      navItems={navItems}
+      activeTab={activeTab}
+      onSelectTab={setActiveTab}
+      notifications={notifications}
+      onMarkRead={handleMarkRead}
+      onMarkAllRead={handleMarkAllRead}
+      onLogout={handleLogout}
+    >
+      {redirectNotice && (
+        <div className="mb-6 rounded-2xl bg-[#F7E8EE] px-4 py-3 text-xs text-[#39333A] flex items-center justify-between gap-3">
+          <span>{redirectNotice}</span>
+          <button
+            type="button"
+            onClick={() => setRedirectNotice(null)}
+            className="text-[#89818A] hover:text-[#39333A] font-medium cursor-pointer"
+          >
+            Fechar
+          </button>
+        </div>
+      )}
+
+      {profile.role === 'gestao' && (
+        <>
+          {activeTab === 'dashboard' && <GestaoDashboard onNavigate={setActiveTab} />}
+          {activeTab === 'patients' && <PatientsView />}
+          {activeTab === 'professionals' && <ProfessionalsView />}
+          {activeTab === 'family' && <FamilyView />}
+          {activeTab === 'shifts' && <ShiftsView />}
+          {activeTab === 'attendance' && <AttendanceMonitorView />}
+          {activeTab === 'records' && <CareRecordsManagerView />}
+          {activeTab === 'incidents' && <IncidentsView />}
+          {activeTab === 'reports' && <ReportsView />}
+          {activeTab === 'documents' && <DocumentsView />}
+          {activeTab === 'settings' && <SettingsView />}
+        </>
+      )}
+
+      {profile.role === 'profissional' && (
+        <ProfissionalPortal
+          profile={profile}
+          activeTab={activeTab}
+          onNavigate={setActiveTab}
+        />
+      )}
+
+      {profile.role === 'familiar' && (
+        <FamiliarPortal
+          profile={profile}
+          activeTab={activeTab}
+          onNavigate={setActiveTab}
+        />
+      )}
+    </AppShell>
+  );
+}

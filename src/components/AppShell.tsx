@@ -1,0 +1,304 @@
+import React, { useState } from 'react';
+import {
+  Bell,
+  CheckCheck,
+  HeartHandshake,
+  LogOut,
+  Menu,
+  X,
+} from 'lucide-react';
+import { formatDateTimeBr } from '../lib/api.ts';
+import type { AuthProfile, NotificationItem } from '../types.ts';
+
+export interface NavItem {
+  id: string;
+  label: string;
+  icon: React.ReactNode;
+}
+
+interface AppShellProps {
+  profile: AuthProfile;
+  navItems: NavItem[];
+  activeTab: string;
+  onSelectTab: (id: string) => void;
+  notifications: NotificationItem[];
+  onMarkRead: (id: string) => void;
+  onMarkAllRead: () => void;
+  onLogout: () => void;
+  children: React.ReactNode;
+}
+
+export const AppShell: React.FC<AppShellProps> = ({
+  profile,
+  navItems,
+  activeTab,
+  onSelectTab,
+  notifications,
+  onMarkRead,
+  onMarkAllRead,
+  onLogout,
+  children,
+}) => {
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+
+  const unreadCount = notifications.filter((n) => n.is_read === 0).length;
+  const activeNav = navItems.find((n) => n.id === activeTab);
+
+  const roleLabel =
+    profile.role === 'gestao'
+      ? 'Gestão Operacional'
+      : profile.role === 'profissional'
+        ? profile.professionalCategory === 'tecnico_enfermagem'
+          ? 'Técnico(a) de Enfermagem'
+          : 'Cuidador(a)'
+        : 'Portal da Família';
+
+  const handleSelect = (id: string) => {
+    onSelectTab(id);
+    setMobileMenuOpen(false);
+  };
+
+  return (
+    <div className="min-h-screen bg-[#FDF8FA] flex flex-col lg:flex-row">
+      {/* Desktop Sidebar */}
+      <aside className="hidden lg:flex lg:w-[260px] lg:shrink-0 bg-white border-r border-[#EFE4E9] flex-col justify-between sticky top-0 h-screen">
+        <div className="flex flex-col min-h-0 flex-1">
+          <div className="px-5 py-5 border-b border-[#EFE4E9] flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-[#F7E8EE] flex items-center justify-center text-[#D98BA7] shrink-0">
+              <HeartHandshake className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="font-display text-base font-bold tracking-tight text-[#39333A] truncate">
+                S&amp;L ACOLHER
+              </div>
+              <div className="text-[11px] text-[#89818A] truncate">{roleLabel}</div>
+            </div>
+          </div>
+
+          <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+            {navItems.map((item) => {
+              const active = item.id === activeTab;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleSelect(item.id)}
+                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                    active
+                      ? 'bg-[#F7E8EE] text-[#39333A]'
+                      : 'text-[#89818A] hover:bg-[#FDF8FA] hover:text-[#39333A]'
+                  }`}
+                >
+                  <span className={active ? 'text-[#D98BA7]' : 'text-[#89818A]'}>
+                    {item.icon}
+                  </span>
+                  <span className="truncate">{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="p-4 border-t border-[#EFE4E9]">
+          <div className="mb-3 px-1">
+            <div className="text-xs font-semibold text-[#39333A] truncate">
+              {profile.fullName}
+            </div>
+            <div className="text-[11px] text-[#89818A] truncate">{profile.email}</div>
+          </div>
+          <button
+            type="button"
+            onClick={onLogout}
+            className="w-full flex items-center justify-center gap-2 rounded-xl border border-[#EFE4E9] bg-white hover:bg-[#FDF8FA] text-[#39333A] text-xs font-medium py-2.5 px-3 transition-colors cursor-pointer"
+          >
+            <LogOut className="w-3.5 h-3.5 text-[#89818A]" />
+            Sair da conta
+          </button>
+        </div>
+      </aside>
+
+      {/* Mobile Drawer */}
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex">
+          <div
+            className="fixed inset-0 bg-[#39333A]/30 backdrop-blur-[1px]"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <aside className="relative z-10 w-[280px] max-w-[85vw] bg-white h-full flex flex-col justify-between border-r border-[#EFE4E9]">
+            <div className="flex flex-col min-h-0 flex-1">
+              <div className="px-5 py-4 border-b border-[#EFE4E9] flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-[#F7E8EE] flex items-center justify-center text-[#D98BA7]">
+                    <HeartHandshake className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <div className="font-display text-sm font-bold text-[#39333A]">
+                      S&amp;L ACOLHER
+                    </div>
+                    <div className="text-[11px] text-[#89818A]">{roleLabel}</div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMobileMenuOpen(false)}
+                  aria-label="Fechar menu"
+                  className="p-2 rounded-lg text-[#89818A] hover:bg-[#FDF8FA] cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-1">
+                {navItems.map((item) => {
+                  const active = item.id === activeTab;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handleSelect(item.id)}
+                      className={`w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-medium transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#F7E8EE] text-[#39333A]'
+                          : 'text-[#89818A] hover:bg-[#FDF8FA] hover:text-[#39333A]'
+                      }`}
+                    >
+                      <span className={active ? 'text-[#D98BA7]' : 'text-[#89818A]'}>
+                        {item.icon}
+                      </span>
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
+            <div className="p-4 border-t border-[#EFE4E9]">
+              <button
+                type="button"
+                onClick={onLogout}
+                className="w-full flex items-center justify-center gap-2 rounded-xl border border-[#EFE4E9] bg-white py-2.5 text-xs font-medium text-[#39333A] cursor-pointer"
+              >
+                <LogOut className="w-4 h-4 text-[#89818A]" />
+                Sair da conta
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* Main Content Area */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Clean Top Header */}
+        <header className="bg-white border-b border-[#EFE4E9] px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4 sticky top-0 z-30">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Abrir navegação"
+              className="lg:hidden p-2 -ml-1 rounded-xl text-[#39333A] hover:bg-[#FDF8FA] cursor-pointer"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+            <div className="flex items-center gap-2 text-sm min-w-0">
+              <span className="text-[#89818A] hidden sm:inline whitespace-nowrap">
+                {roleLabel}
+              </span>
+              <span className="text-[#89818A] hidden sm:inline" aria-hidden="true">
+                /
+              </span>
+              <span className="font-display font-semibold text-[#39333A] truncate">
+                {activeNav?.label ?? 'Painel'}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0">
+            {/* Notifications Popover Trigger */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setNotifOpen((v) => !v)}
+                aria-label="Notificações"
+                className="relative flex items-center gap-2 rounded-xl border border-[#EFE4E9] bg-white hover:bg-[#FDF8FA] px-3 py-2 text-xs font-medium text-[#39333A] transition-colors cursor-pointer"
+              >
+                <Bell className="w-4 h-4 text-[#D98BA7]" />
+                <span className="hidden sm:inline">Notificações</span>
+                {unreadCount > 0 && (
+                  <span className="tabular-nums font-mono-tabular text-[11px] font-semibold text-[#8C2D41] bg-[#F8E1E5] px-1.5 py-0.5 rounded-md">
+                    {unreadCount}
+                  </span>
+                )}
+              </button>
+
+              {notifOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-30"
+                    onClick={() => setNotifOpen(false)}
+                  />
+                  <div className="absolute right-0 mt-2 w-[340px] max-w-[90vw] bg-white rounded-2xl border border-[#EFE4E9] shadow-lg z-40 overflow-hidden">
+                    <div className="px-4 py-3 border-b border-[#EFE4E9] flex items-center justify-between">
+                      <span className="font-display text-sm font-semibold text-[#39333A]">
+                        Notificações
+                      </span>
+                      {unreadCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={onMarkAllRead}
+                          className="flex items-center gap-1 text-xs text-[#D98BA7] hover:text-[#C87493] font-medium cursor-pointer"
+                        >
+                          <CheckCheck className="w-3.5 h-3.5" />
+                          Marcar todas
+                        </button>
+                      )}
+                    </div>
+                    <div className="max-h-[360px] overflow-y-auto divide-y divide-[#EFE4E9]">
+                      {notifications.length === 0 ? (
+                        <div className="p-6 text-center text-xs text-[#89818A]">
+                          Nenhuma notificação registrada até o momento.
+                        </div>
+                      ) : (
+                        notifications.map((n) => (
+                          <button
+                            key={n.id}
+                            type="button"
+                            onClick={() => {
+                              if (!n.is_read) onMarkRead(n.id);
+                            }}
+                            className={`w-full text-left px-4 py-3 transition-colors cursor-pointer ${
+                              n.is_read ? 'bg-white' : 'bg-[#FDF8FA]'
+                            } hover:bg-[#F7E8EE]/40`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-semibold text-[#39333A]">
+                                {n.title}
+                              </span>
+                              {!n.is_read && (
+                                <span className="text-[10px] font-medium text-[#D98BA7]">
+                                  Nova
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs text-[#89818A] mt-1 leading-relaxed">
+                              {n.message}
+                            </p>
+                            <div className="text-[11px] text-[#89818A]/80 mt-1 tabular-nums">
+                              {formatDateTimeBr(n.created_at)}
+                            </div>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </header>
+
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1360px] w-full mx-auto">
+          {children}
+        </main>
+      </div>
+    </div>
+  );
+};

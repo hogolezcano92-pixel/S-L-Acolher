@@ -1,0 +1,46 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --sl-rose-primary: #D98BA7;
+    --sl-rose-primary-hover: #C87493;
+    --sl-rose-soft: #F7E8EE;
+    --sl-rose-bg: #FDF8FA;
+    --sl-white: #FFFFFF;
+    --sl-ink: #39333A;
+    --sl-muted: #89818A;
+    --sl-border: #EFE4E9;
+    --sl-status-ok-bg: #DCEFE5;
+    --sl-status-ok-text: #1F5B3F;
+    --sl-status-alert-bg: #F8E1E5;
+    --sl-status-alert-text: #8C2D41;
+  }
+
+  body {
+    font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: var(--sl-rose-bg);
+    color: var(--sl-ink);
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    text-wrap: balance;
+  }
+
+  .font-mono-tabular {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

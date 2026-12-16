@@ -1,0 +1,665 @@
+import React, { useEffect, useState } from 'react';
+import {
+  Edit3,
+  FileText,
+  Plus,
+  Search,
+  UserPlus,
+  X,
+} from 'lucide-react';
+import { apiFetch, formatDateBr, formatDateTimeBr } from '../../lib/api.ts';
+import type { CareRecord, DocumentItem, Patient, Professional, ProfessionalAssignment } from '../../types.ts';
+
+export const PatientsView: React.FC = () => {
+  const [patients, setPatients] = useState<Patient[]>([]);
+  const [professionals, setProfessionals] = useState<Professional[]>([]);
+  const [assignments, setAssignments] = useState<ProfessionalAssignment[]>([]);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'todos' | 'ativo' | 'inativo'>('ativo');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState<Patient | null>(null);
+  const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
+  const [patientHistory, setPatientHistory] = useState<CareRecord[]>([]);
+  const [patientDocs, setPatientDocs] = useState<DocumentItem[]>([]);
+  const [assignProfId, setAssignProfId] = useState('');
+
+  // Form fields
+  const [fullName, setFullName] = useState('');
+  const [birthDate, setBirthDate] = useState('');
+  const [cpfMasked, setCpfMasked] = useState('');
+  const [phone, setPhone] = useState('');
+  const [address, setAddress] = useState('');
+  const [cityState, setCityState] = useState('');
+  const [emergencyContact, setEmergencyContact] = useState('');
+  const [emergencyPhone, setEmergencyPhone] = useState('');
+  const [clinicalNotes, setClinicalNotes] = useState('');
+  const [carePlan, setCarePlan] = useState('');
+  const [internalNotes, setInternalNotes] = useState('');
+  const [status, setStatus] = useState<'ativo' | 'inativo'>('ativo');
+  const [saving, setSaving] = useState(false);
+
+  const loadAll = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [patRes, profRes] = await Promise.all([
+        apiFetch<{ patients: Patient[] }>('/api/patients'),
+        apiFetch<{ professionals: Professional[]; assignments: ProfessionalAssignment[] }>(
+          '/api/professionals',
+        ),
+      ]);
+      setPatients(patRes.patients);
+      setProfessionals(profRes.professionals);
+      setAssignments(profRes.assignments);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao carregar pacientes.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadAll();
+  }, []);
+
+  const openDetail = async (patient: Patient) => {
+    setSelectedPatient(patient);
+    try {
+      const [recRes, docRes] = await Promise.all([
+        apiFetch<{ records: CareRecord[] }>(`/api/care-records?patientId=${patient.id}`),
+        apiFetch<{ documents: DocumentItem[] }>('/api/documents'),
+      ]);
+      setPatientHistory(recRes.records);
+      setPatientDocs(docRes.documents.filter((d) => d.patient_id === patient.id));
+    } catch {
+      setPatientHistory([]);
+      setPatientDocs([]);
+    }
+  };
+
+  const openCreate = () => {
+    setEditing(null);
+    setFullName('');
+    setBirthDate('');
+    setCpfMasked('');
+    setPhone('');
+    setAddress('');
+    setCityState('');
+    setEmergencyContact('');
+    setEmergencyPhone('');
+    setClinicalNotes('');
+    setCarePlan('');
+    setInternalNotes('');
+    setStatus('ativo');
+    setModalOpen(true);
+  };
+
+  const openEdit = (p: Patient) => {
+    setEditing(p);
+    setFullName(p.full_name);
+    setBirthDate(p.birth_date || '');
+    setCpfMasked(p.cpf_masked || '');
+    setPhone(p.phone || '');
+    setAddress(p.address);
+    setCityState(p.city_state || '');
+    setEmergencyContact(p.emergency_contact || '');
+    setEmergencyPhone(p.emergency_phone || '');
+    setClinicalNotes(p.clinical_notes || '');
+    setCarePlan(p.care_plan || '');
+    setInternalNotes(p.internal_management_notes || '');
+    setStatus(p.status);
+    setModalOpen(true);
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setError(null);
+    try {
+      const payload = {
+        fullName,
+        birthDate,
+        cpfMasked,
+        phone,
+        address,
+        cityState,
+        emergencyContact,
+        emergencyPhone,
+        clinicalNotes,
+        carePlan,
+        internalManagementNotes: internalNotes,
+        status,
+      };
+      if (editing) {
+        await apiFetch(`/api/patients/${editing.id}`, {
+          method: 'PUT',
+          body: JSON.stringify(payload),
+        });
+      } else {
+        await apiFetch('/api/patients', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+      }
+      setModalOpen(false);
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao salvar paciente.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleLinkProfessional = async () => {
+    if (!selectedPatient || !assignProfId) return;
+    try {
+      await apiFetch('/api/assignments', {
+        method: 'POST',
+        body: JSON.stringify({
+          patientId: selectedPatient.id,
+          professionalId: assignProfId,
+          isPrimary: true,
+        }),
+      });
+      setAssignProfId('');
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao vincular profissional.');
+    }
+  };
+
+  const handleUnlinkProfessional = async (professionalId: string) => {
+    if (!selectedPatient) return;
+    try {
+      await apiFetch('/api/assignments', {
+        method: 'DELETE',
+        body: JSON.stringify({
+          patientId: selectedPatient.id,
+          professionalId,
+        }),
+      });
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao desvincular profissional.');
+    }
+  };
+
+  const filtered = patients.filter((p) => {
+    if (statusFilter !== 'todos' && p.status !== statusFilter) return false;
+    if (!search.trim()) return true;
+    const q = search.toLowerCase();
+    return (
+      p.full_name.toLowerCase().includes(q) ||
+      p.address.toLowerCase().includes(q) ||
+      (p.emergency_contact || '').toLowerCase().includes(q)
+    );
+  });
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="font-display text-2xl font-bold text-[#39333A]">Pacientes</h1>
+          <p className="text-sm text-[#89818A] mt-1">
+            Cadastro assistencial, endereços, contatos de emergência e equipe vinculada.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={openCreate}
+          className="flex items-center justify-center gap-2 rounded-xl bg-[#D98BA7] hover:bg-[#C87493] text-white text-xs font-medium px-4 py-2.5 cursor-pointer shrink-0"
+        >
+          <Plus className="w-4 h-4" />
+          Cadastrar paciente
+        </button>
+      </div>
+
+      {error && (
+        <div className="rounded-xl bg-[#F8E1E5] px-4 py-3 text-sm text-[#8C2D41]">{error}</div>
+      )}
+
+      {/* Search & Filter */}
+      <div className="flex flex-col sm:flex-row gap-3">
+        <div className="relative flex-1">
+          <Search className="w-4 h-4 text-[#89818A] absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Buscar por nome, endereço ou responsável..."
+            className="w-full rounded-xl border border-[#EFE4E9] bg-white pl-10 pr-4 py-2.5 text-sm text-[#39333A] focus:border-[#D98BA7] focus:outline-none"
+          />
+        </div>
+        <div className="flex items-center gap-1 p-1 bg-white border border-[#EFE4E9] rounded-xl shrink-0">
+          {(['ativo', 'inativo', 'todos'] as const).map((st) => (
+            <button
+              key={st}
+              type="button"
+              onClick={() => setStatusFilter(st)}
+              className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors cursor-pointer ${
+                statusFilter === st
+                  ? 'bg-[#F7E8EE] text-[#39333A]'
+                  : 'text-[#89818A] hover:text-[#39333A]'
+              }`}
+            >
+              {st === 'ativo' ? 'Ativos' : st === 'inativo' ? 'Inativos' : 'Todos'}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Patient List + Detail Split */}
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        <div className="xl:col-span-2 bg-white rounded-2xl border border-[#EFE4E9] overflow-hidden">
+          {loading ? (
+            <div className="p-8 text-sm text-[#89818A]">Carregando pacientes...</div>
+          ) : filtered.length === 0 ? (
+            <div className="p-10 text-center">
+              <p className="text-sm font-medium text-[#39333A]">Nenhum paciente encontrado</p>
+              <p className="text-xs text-[#89818A] mt-1">
+                Cadastre um novo paciente ou ajuste os filtros da busca.
+              </p>
+            </div>
+          ) : (
+            <div className="divide-y divide-[#EFE4E9]">
+              {filtered.map((p) => {
+                const isSelected = selectedPatient?.id === p.id;
+                const assignedCount = assignments.filter((a) => a.patient_id === p.id).length;
+                return (
+                  <div
+                    key={p.id}
+                    className={`p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors ${
+                      isSelected ? 'bg-[#FDF8FA]' : 'hover:bg-[#FDF8FA]/60'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => openDetail(p)}
+                      className="text-left flex-1 min-w-0 cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2 text-base font-semibold text-[#39333A]">
+                        <span className="truncate">{p.full_name}</span>
+                        {p.is_demo === 1 && (
+                          <span className="text-[11px] font-normal text-[#89818A]">· Demo</span>
+                        )}
+                      </div>
+                      <div className="text-xs text-[#89818A] mt-1 truncate">
+                        {p.address}
+                        {p.city_state ? ` · ${p.city_state}` : ''}
+                      </div>
+                      <div className="text-xs text-[#89818A] mt-1.5 flex flex-wrap items-center gap-2">
+                        <span>
+                          Situação:{' '}
+                          <strong
+                            className={
+                              p.status === 'ativo' ? 'text-[#1F5B3F]' : 'text-[#8C2D41]'
+                            }
+                          >
+                            {p.status === 'ativo' ? 'Ativo' : 'Inativo'}
+                          </strong>
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className="tabular-nums">
+                          {assignedCount} profissional(is) vinculado(s)
+                        </span>
+                        {p.emergency_contact && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span>Resp.: {p.emergency_contact}</span>
+                          </>
+                        )}
+                      </div>
+                    </button>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => openDetail(p)}
+                        className="rounded-xl border border-[#EFE4E9] bg-white hover:bg-[#F7E8EE]/50 px-3 py-1.5 text-xs font-medium text-[#39333A] cursor-pointer"
+                      >
+                        Prontuário
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openEdit(p)}
+                        aria-label={`Editar ${p.full_name}`}
+                        className="p-2 rounded-xl border border-[#EFE4E9] bg-white hover:bg-[#FDF8FA] text-[#89818A] hover:text-[#39333A] cursor-pointer"
+                      >
+                        <Edit3 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Right Detail Panel */}
+        <div className="bg-white rounded-2xl border border-[#EFE4E9] p-5 h-fit">
+          {!selectedPatient ? (
+            <div className="py-10 text-center text-xs text-[#89818A]">
+              Selecione um paciente na lista para visualizar orientações assistenciais, profissionais vinculados e histórico recente.
+            </div>
+          ) : (
+            <div className="space-y-5">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h3 className="font-display text-lg font-semibold text-[#39333A]">
+                    {selectedPatient.full_name}
+                  </h3>
+                  <p className="text-xs text-[#89818A] mt-0.5">
+                    Nascimento: {formatDateBr(selectedPatient.birth_date)} · Tel:{' '}
+                    {selectedPatient.phone || '—'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedPatient(null)}
+                  className="p-1.5 rounded-lg text-[#89818A] hover:bg-[#FDF8FA] cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="border-t border-[#EFE4E9] pt-4 space-y-2 text-xs">
+                <div>
+                  <span className="font-semibold text-[#39333A]">Contato de emergência: </span>
+                  <span className="text-[#89818A]">
+                    {selectedPatient.emergency_contact || '—'}{' '}
+                    {selectedPatient.emergency_phone
+                      ? `(${selectedPatient.emergency_phone})`
+                      : ''}
+                  </span>
+                </div>
+                <div>
+                  <span className="font-semibold text-[#39333A]">Informações clínicas: </span>
+                  <p className="text-[#89818A] mt-0.5 leading-relaxed">
+                    {selectedPatient.clinical_notes || 'Não informado.'}
+                  </p>
+                </div>
+                <div>
+                  <span className="font-semibold text-[#39333A]">Plano assistencial: </span>
+                  <p className="text-[#89818A] mt-0.5 leading-relaxed">
+                    {selectedPatient.care_plan || 'Não informado.'}
+                  </p>
+                </div>
+                {selectedPatient.internal_management_notes && (
+                  <div className="rounded-xl bg-[#FDF8FA] border border-[#EFE4E9] p-3">
+                    <div className="font-semibold text-[#39333A]">
+                      Anotações internas da gestão
+                    </div>
+                    <p className="text-[#89818A] mt-1">
+                      {selectedPatient.internal_management_notes}
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              {/* Linked Professionals */}
+              <div className="border-t border-[#EFE4E9] pt-4">
+                <div className="text-xs font-semibold text-[#39333A] mb-2">
+                  Profissionais vinculados
+                </div>
+                <div className="space-y-1.5 mb-3">
+                  {assignments
+                    .filter((a) => a.patient_id === selectedPatient.id)
+                    .map((a) => {
+                      const prof = professionals.find((pr) => pr.id === a.professional_id);
+                      return (
+                        <div
+                          key={a.id}
+                          className="flex items-center justify-between text-xs bg-[#FDF8FA] rounded-lg px-3 py-2"
+                        >
+                          <span className="text-[#39333A] font-medium">
+                            {prof?.full_name || 'Profissional'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleUnlinkProfessional(a.professional_id)}
+                            className="text-[#8C2D41] hover:underline cursor-pointer"
+                          >
+                            Remover
+                          </button>
+                        </div>
+                      );
+                    })}
+                </div>
+                <div className="flex gap-2">
+                  <select
+                    value={assignProfId}
+                    onChange={(e) => setAssignProfId(e.target.value)}
+                    className="flex-1 rounded-xl border border-[#EFE4E9] bg-white px-2.5 py-2 text-xs text-[#39333A] focus:border-[#D98BA7] focus:outline-none"
+                  >
+                    <option value="">Vincular profissional...</option>
+                    {professionals
+                      .filter((pr) => pr.status === 'ativo')
+                      .map((pr) => (
+                        <option key={pr.id} value={pr.id}>
+                          {pr.full_name}
+                        </option>
+                      ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={handleLinkProfessional}
+                    disabled={!assignProfId}
+                    className="rounded-xl bg-[#D98BA7] hover:bg-[#C87493] disabled:opacity-50 text-white px-3 py-2 text-xs font-medium cursor-pointer flex items-center gap-1"
+                  >
+                    <UserPlus className="w-3.5 h-3.5" />
+                    Vincular
+                  </button>
+                </div>
+              </div>
+
+              {/* Recent Care History & Documents */}
+              <div className="border-t border-[#EFE4E9] pt-4">
+                <div className="text-xs font-semibold text-[#39333A] mb-2">
+                  Últimos registros ({patientHistory.length}) · Documentos ({patientDocs.length})
+                </div>
+                <div className="space-y-2 max-h-48 overflow-y-auto">
+                  {patientHistory.slice(0, 4).map((rec) => (
+                    <div key={rec.id} className="text-xs border-b border-[#EFE4E9] pb-2">
+                      <div className="font-medium text-[#39333A]">{rec.title}</div>
+                      <div className="text-[11px] text-[#89818A] tabular-nums">
+                        {rec.professional_name} · {formatDateTimeBr(rec.created_at)}
+                      </div>
+                    </div>
+                  ))}
+                  {patientDocs.slice(0, 3).map((doc) => (
+                    <div key={doc.id} className="flex items-center gap-2 text-xs text-[#89818A]">
+                      <FileText className="w-3.5 h-3.5 text-[#D98BA7]" />
+                      <span className="truncate">{doc.title}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Create / Edit Modal */}
+      {modalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#39333A]/40 p-4">
+          <div className="bg-white rounded-2xl border border-[#EFE4E9] w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6">
+            <div className="flex items-center justify-between mb-5">
+              <h2 className="font-display text-lg font-semibold text-[#39333A]">
+                {editing ? 'Editar paciente' : 'Cadastrar paciente'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setModalOpen(false)}
+                className="p-1.5 rounded-lg text-[#89818A] hover:bg-[#FDF8FA] cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleSave} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-[#39333A] mb-1">
+                    Nome completo *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    className="w-full rounded-xl border border-[#EFE4E9] px-3.5 py-2 text-sm focus:border-[#D98BA7] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#39333A] mb-1">
+                    Data de nascimento
+                  </label>
+                  <input
+                    type="date"
+                    value={birthDate}
+                    onChange={(e) => setBirthDate(e.target.value)}
+                    className="w-full rounded-xl border border-[#EFE4E9] px-3.5 py-2 text-sm focus:border-[#D98BA7] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#39333A] mb-1">
+                    Telefone residencial / contato
+                  </label>
+                  <input
+                    type="text"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    className="w-full rounded-xl border border-[#EFE4E9] px-3.5 py-2 text-sm focus:border-[#D98BA7] focus:outline-none"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-[#39333A] mb-1">
+                    Endereço completo do atendimento *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                    className="w-full rounded-xl border border-[#EFE4E9] px-3.5 py-2 text-sm focus:border-[#D98BA7] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#39333A] mb-1">
+                    Cidade / UF
+                  </label>
+                  <input
+                    type="text"
+                    value={cityState}
+                    onChange={(e) => setCityState(e.target.value)}
+                    className="w-full rounded-xl border border-[#EFE4E9] px-3.5 py-2 text-sm focus:border-[#D98BA7] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#39333A] mb-1">
+                    CPF (mascarado / referência)
+                  </label>
+                  <input
+                    type="text"
+                    value={cpfMasked}
+                    onChange={(e) => setCpfMasked(e.target.value)}
+                    placeholder="***.000.000-**"
+                    className="w-full rounded-xl border border-[#EFE4E9] px-3.5 py-2 text-sm focus:border-[#D98BA7] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#39333A] mb-1">
+                    Responsável familiar / emergência
+                  </label>
+                  <input
+                    type="text"
+                    value={emergencyContact}
+                    onChange={(e) => setEmergencyContact(e.target.value)}
+                    className="w-full rounded-xl border border-[#EFE4E9] px-3.5 py-2 text-sm focus:border-[#D98BA7] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#39333A] mb-1">
+                    Telefone de emergência
+                  </label>
+                  <input
+                    type="text"
+                    value={emergencyPhone}
+                    onChange={(e) => setEmergencyPhone(e.target.value)}
+                    className="w-full rounded-xl border border-[#EFE4E9] px-3.5 py-2 text-sm focus:border-[#D98BA7] focus:outline-none"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-[#39333A] mb-1">
+                    Informações relevantes para a assistência (visível à equipe)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={clinicalNotes}
+                    onChange={(e) => setClinicalNotes(e.target.value)}
+                    className="w-full rounded-xl border border-[#EFE4E9] px-3.5 py-2 text-sm focus:border-[#D98BA7] focus:outline-none"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-[#39333A] mb-1">
+                    Plano de cuidados e rotina
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={carePlan}
+                    onChange={(e) => setCarePlan(e.target.value)}
+                    className="w-full rounded-xl border border-[#EFE4E9] px-3.5 py-2 text-sm focus:border-[#D98BA7] focus:outline-none"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-[#39333A] mb-1">
+                    Anotações internas da gestão (restrito à Gestão Operacional)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={internalNotes}
+                    onChange={(e) => setInternalNotes(e.target.value)}
+                    className="w-full rounded-xl border border-[#EFE4E9] bg-[#FDF8FA] px-3.5 py-2 text-sm focus:border-[#D98BA7] focus:outline-none"
+                  />
+                </div>
+                {editing && (
+                  <div>
+                    <label className="block text-xs font-medium text-[#39333A] mb-1">
+                      Situação cadastral
+                    </label>
+                    <select
+                      value={status}
+                      onChange={(e) => setStatus(e.target.value as 'ativo' | 'inativo')}
+                      className="w-full rounded-xl border border-[#EFE4E9] px-3.5 py-2 text-sm focus:border-[#D98BA7] focus:outline-none"
+                    >
+                      <option value="ativo">Ativo</option>
+                      <option value="inativo">Inativo</option>
+                    </select>
+                  </div>
+                )}
+              </div>
+              <div className="flex justify-end gap-3 pt-4 border-t border-[#EFE4E9]">
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  className="rounded-xl border border-[#EFE4E9] px-4 py-2 text-xs font-medium text-[#39333A] cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="rounded-xl bg-[#D98BA7] hover:bg-[#C87493] text-white px-5 py-2 text-xs font-medium cursor-pointer"
+                >
+                  {saving ? 'Salvando...' : 'Salvar paciente'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

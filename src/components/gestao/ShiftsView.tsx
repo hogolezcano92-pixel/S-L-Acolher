@@ -1,0 +1,627 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  Calendar,
+  ChevronLeft,
+  ChevronRight,
+  Plus,
+  RefreshCw,
+  X,
+} from 'lucide-react';
+import {
+  apiFetch,
+  formatDateTimeBr,
+  formatTimeBr,
+  shiftStatusLabel,
+} from '../../lib/api.ts';
+import type { Patient, Professional, Shift, ShiftStatus } from '../../types.ts';
+
+export const ShiftsView: React.FC = () => {
+  const [shifts, setShifts] = useState<Shift[]>([]);
+  const [patients, setPatients] = useState<Patient[]>([]);
+  const [professionals, setProfessionals] = useState<Professional[]>([]);
+  const [viewMode, setViewMode] = useState<'dia' | 'semana' | 'mes'>('semana');
+  const [anchorDate, setAnchorDate] = useState<Date>(() => new Date());
+  const [onlyUncovered, setOnlyUncovered] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  // Create modal
+  const [createOpen, setCreateOpen] = useState(false);
+  const [patientId, setPatientId] = useState('');
+  const [professionalId, setProfessionalId] = useState('');
+  const [shiftType, setShiftType] = useState<'12x36' | '24h' | 'personalizado'>('12x36');
+  const [startAtLocal, setStartAtLocal] = useState('');
+  const [endAtLocal, setEndAtLocal] = useState('');
+  const [notes, setNotes] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  // Edit / Substitution / Absence modal
+  const [editingShift, setEditingShift] = useState<Shift | null>(null);
+  const [editProfId, setEditProfId] = useState('');
+  const [editRepProfId, setEditRepProfId] = useState('');
+  const [editStatus, setEditStatus] = useState<ShiftStatus>('agendado');
+  const [editNotes, setEditNotes] = useState('');
+
+  const load = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [shRes, patRes, prRes] = await Promise.all([
+        apiFetch<{ shifts: Shift[] }>('/api/shifts'),
+        apiFetch<{ patients: Patient[] }>('/api/patients'),
+        apiFetch<{ professionals: Professional[] }>('/api/professionals'),
+      ]);
+      setShifts(shRes.shifts);
+      setPatients(patRes.patients.filter((p) => p.status === 'ativo'));
+      setProfessionals(prRes.professionals.filter((p) => p.status === 'ativo'));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao carregar escalas.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  const openCreateModal = () => {
+    const base = new Date();
+    base.setMinutes(0, 0, 0);
+    const startStr = new Date(base.getTime() - base.getTimezoneOffset() * 60000)
+      .toISOString()
+      .slice(0, 16);
+    const endDate = new Date(base.getTime() + 12 * 3600000);
+    const endStr = new Date(endDate.getTime() - endDate.getTimezoneOffset() * 60000)
+      .toISOString()
+      .slice(0, 16);
+    setStartAtLocal(startStr);
+    setEndAtLocal(endStr);
+    setPatientId(patients[0]?.id || '');
+    setProfessionalId('');
+    setShiftType('12x36');
+    setNotes('');
+    setCreateOpen(true);
+  };
+
+  const handleShiftTypeChange = (nextType: '12x36' | '24h' | 'personalizado') => {
+    setShiftType(nextType);
+    if (startAtLocal && (nextType === '12x36' || nextType === '24h')) {
+      const startMs = new Date(startAtLocal).getTime();
+      if (!Number.isNaN(startMs)) {
+        const hours = nextType === '24h' ? 24 : 12;
+        const end = new Date(startMs + hours * 3600000);
+        const localEnd = new Date(end.getTime() - end.getTimezoneOffset() * 60000)
+          .toISOString()
+          .slice(0, 16);
+        setEndAtLocal(localEnd);
+      }
+    }
+  };
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setError(null);
+    try {
+      await apiFetch('/api/shifts', {
+        method: 'POST',
+        body: JSON.stringify({
+          patientId,
+          professionalId: professionalId || null,
+          shiftType,
+          startAt: new Date(startAtLocal).toISOString(),
+          endAt: new Date(endAtLocal).toISOString(),
+          notes,
+        }),
+      });
+      setCreateOpen(false);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao criar plantão.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const openEditShift = (s: Shift) => {
+    setEditingShift(s);
+    setEditProfId(s.professional_id || '');
+    setEditRepProfId(s.replacement_professional_id || '');
+    setEditStatus(s.status);
+    setEditNotes(s.notes || '');
+  };
+
+  const handleUpdateShift = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingShift) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await apiFetch(`/api/shifts/${editingShift.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          professionalId: editProfId || null,
+          replacementProfessionalId: editRepProfId || null,
+          status: editStatus,
+          notes: editNotes,
+        }),
+      });
+      setEditingShift(null);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao atualizar plantão.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const shiftRange = useMemo(() => {
+    const start = new Date(anchorDate);
+    start.setHours(0, 0, 0, 0);
+    const end = new Date(start);
+    if (viewMode === 'dia') {
+      end.setDate(end.getDate() + 1);
+    } else if (viewMode === 'semana') {
+      const day = start.getDay();
+      start.setDate(start.getDate() - day);
+      end.setTime(start.getTime());
+      end.setDate(end.getDate() + 7);
+    } else {
+      start.setDate(1);
+      end.setTime(start.getTime());
+      end.setMonth(end.getMonth() + 1);
+    }
+    return { start, end };
+  }, [anchorDate, viewMode]);
+
+  const shiftAnchor = (dir: -1 | 1) => {
+    const next = new Date(anchorDate);
+    if (viewMode === 'dia') next.setDate(next.getDate() + dir);
+    else if (viewMode === 'semana') next.setDate(next.getDate() + dir * 7);
+    else next.setMonth(next.getMonth() + dir);
+    setAnchorDate(next);
+  };
+
+  const visibleShifts = useMemo(() => {
+    return shifts.filter((s) => {
+      if (onlyUncovered && s.status !== 'descoberto' && s.professional_id) return false;
+      const sStart = new Date(s.start_at).getTime();
+      return sStart >= shiftRange.start.getTime() && sStart < shiftRange.end.getTime();
+    });
+  }, [shifts, shiftRange, onlyUncovered]);
+
+  const uncoveredCount = shifts.filter(
+    (s) => s.status === 'descoberto' || (!s.professional_id && s.status !== 'cancelado'),
+  ).length;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="font-display text-2xl font-bold text-[#39333A]">
+            Escalas e Plantões
+          </h1>
+          <p className="text-sm text-[#89818A] mt-1">
+            Planejamento 12x36, 24h ou personalizado com detecção automática de conflitos e descobertos.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={openCreateModal}
+          className="flex items-center justify-center gap-2 rounded-xl bg-[#D98BA7] hover:bg-[#C87493] text-white text-xs font-medium px-4 py-2.5 cursor-pointer shrink-0"
+        >
+          <Plus className="w-4 h-4" />
+          Novo plantão
+        </button>
+      </div>
+
+      {error && (
+        <div className="rounded-xl bg-[#F8E1E5] px-4 py-3 text-sm text-[#8C2D41]">{error}</div>
+      )}
+
+      {uncoveredCount > 0 && (
+        <div className="rounded-2xl bg-[#F8E1E5]/70 border border-[#F8E1E5] px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-sm text-[#8C2D41]">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>
+              Há <strong className="tabular-nums">{uncoveredCount}</strong> plantão(ões) sem cobertura profissional atribuída.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setOnlyUncovered((v) => !v)}
+            className="text-xs font-semibold text-[#8C2D41] underline cursor-pointer self-start sm:self-auto"
+          >
+            {onlyUncovered ? 'Mostrar toda a escala' : 'Filtrar apenas descobertos'}
+          </button>
+        </div>
+      )}
+
+      {/* Calendar Controls */}
+      <div className="bg-white rounded-2xl border border-[#EFE4E9] p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => shiftAnchor(-1)}
+            aria-label="Período anterior"
+            className="p-2 rounded-xl border border-[#EFE4E9] hover:bg-[#FDF8FA] text-[#39333A] cursor-pointer"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <div className="px-2 text-sm font-semibold text-[#39333A] flex items-center gap-2 tabular-nums">
+            <Calendar className="w-4 h-4 text-[#D98BA7]" />
+            <span>
+              {shiftRange.start.toLocaleDateString('pt-BR')} —{' '}
+              {new Date(shiftRange.end.getTime() - 1).toLocaleDateString('pt-BR')}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => shiftAnchor(1)}
+            aria-label="Próximo período"
+            className="p-2 rounded-xl border border-[#EFE4E9] hover:bg-[#FDF8FA] text-[#39333A] cursor-pointer"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setAnchorDate(new Date())}
+            className="ml-1 rounded-xl border border-[#EFE4E9] px-3 py-1.5 text-xs font-medium text-[#39333A] hover:bg-[#FDF8FA] cursor-pointer"
+          >
+            Hoje
+          </button>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1 p-1 bg-[#FDF8FA] border border-[#EFE4E9] rounded-xl">
+            {(['dia', 'semana', 'mes'] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setViewMode(m)}
+                className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors cursor-pointer ${
+                  viewMode === m
+                    ? 'bg-white text-[#39333A] shadow-sm'
+                    : 'text-[#89818A] hover:text-[#39333A]'
+                }`}
+              >
+                {m === 'dia' ? 'Diário' : m === 'semana' ? 'Semanal' : 'Mensal'}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={load}
+            aria-label="Atualizar escala"
+            className="p-2 rounded-xl border border-[#EFE4E9] hover:bg-[#FDF8FA] text-[#89818A] cursor-pointer"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          </button>
+        </div>
+      </div>
+
+      {/* Shifts Table */}
+      <div className="bg-white rounded-2xl border border-[#EFE4E9] overflow-hidden">
+        {visibleShifts.length === 0 ? (
+          <div className="p-10 text-center">
+            <p className="text-sm font-medium text-[#39333A]">
+              Nenhum plantão neste período
+            </p>
+            <p className="text-xs text-[#89818A] mt-1">
+              Navegue para outro intervalo ou crie um novo plantão na escala.
+            </p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-[#EFE4E9] text-[11px] font-medium text-[#89818A]">
+                  <th className="py-3 px-5">Paciente</th>
+                  <th className="py-3 px-4">Profissional / Substituição</th>
+                  <th className="py-3 px-4">Modelo</th>
+                  <th className="py-3 px-4">Início e Término</th>
+                  <th className="py-3 px-4">Situação</th>
+                  <th className="py-3 px-5 text-right">Ações</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#EFE4E9] text-sm">
+                {visibleShifts.map((s) => (
+                  <tr key={s.id} className="hover:bg-[#FDF8FA]/70">
+                    <td className="py-3.5 px-5 font-medium text-[#39333A]">
+                      {s.patient_name}
+                      {s.is_demo === 1 && (
+                        <span className="ml-2 text-[11px] font-normal text-[#89818A]">· Demo</span>
+                      )}
+                    </td>
+                    <td className="py-3.5 px-4 text-xs">
+                      {s.replacement_name ? (
+                        <div>
+                          <span className="font-semibold text-[#39333A]">{s.replacement_name}</span>
+                          <div className="text-[11px] text-[#89818A]">
+                            Substituindo {s.professional_name || 'titular'}
+                          </div>
+                        </div>
+                      ) : s.professional_name ? (
+                        <span className="text-[#39333A]">{s.professional_name}</span>
+                      ) : (
+                        <span className="text-[#8C2D41] font-semibold">Sem cobertura</span>
+                      )}
+                    </td>
+                    <td className="py-3.5 px-4 text-xs text-[#89818A] font-mono-tabular">
+                      {s.shift_type}
+                    </td>
+                    <td className="py-3.5 px-4 text-xs text-[#39333A] tabular-nums">
+                      <div>{formatDateTimeBr(s.start_at)}</div>
+                      <div className="text-[#89818A]">até {formatTimeBr(s.end_at)}</div>
+                    </td>
+                    <td className="py-3.5 px-4 text-xs font-medium">
+                      <span
+                        className={
+                          s.status === 'concluido' || s.status === 'em_andamento'
+                            ? 'text-[#1F5B3F]'
+                            : s.status === 'descoberto' || s.status === 'falta'
+                              ? 'text-[#8C2D41]'
+                              : 'text-[#89818A]'
+                        }
+                      >
+                        {shiftStatusLabel(s.status)}
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-5 text-right">
+                      <button
+                        type="button"
+                        onClick={() => openEditShift(s)}
+                        className="rounded-xl border border-[#EFE4E9] bg-white hover:bg-[#F7E8EE]/50 px-3 py-1.5 text-xs font-medium text-[#39333A] cursor-pointer"
+                      >
+                        Gerenciar
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Create Shift Modal */}
+      {createOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#39333A]/40 p-4">
+          <div className="bg-white rounded-2xl border border-[#EFE4E9] w-full max-w-lg p-6">
+            <div className="flex items-center justify-between mb-5">
+              <h2 className="font-display text-lg font-semibold text-[#39333A]">
+                Agendar plantão
+              </h2>
+              <button
+                type="button"
+                onClick={() => setCreateOpen(false)}
+                className="p-1.5 rounded-lg text-[#89818A] hover:bg-[#FDF8FA] cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleCreate} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-[#39333A] mb-1">
+                  Paciente *
+                </label>
+                <select
+                  required
+                  value={patientId}
+                  onChange={(e) => setPatientId(e.target.value)}
+                  className="w-full rounded-xl border border-[#EFE4E9] px-3.5 py-2 text-sm focus:border-[#D98BA7] focus:outline-none"
+                >
+                  <option value="">Selecione o paciente...</option>
+                  {patients.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.full_name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-[#39333A] mb-1">
+                    Tipo de escala
+                  </label>
+                  <select
+                    value={shiftType}
+                    onChange={(e) =>
+                      handleShiftTypeChange(e.target.value as '12x36' | '24h' | 'personalizado')
+                    }
+                    className="w-full rounded-xl border border-[#EFE4E9] px-3.5 py-2 text-sm focus:border-[#D98BA7] focus:outline-none"
+                  >
+                    <option value="12x36">Escala 12x36</option>
+                    <option value="24h">Plantão 24 horas</option>
+                    <option value="personalizado">Horário personalizado</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#39333A] mb-1">
+                    Profissional (deixe vazio p/ descoberto)
+                  </label>
+                  <select
+                    value={professionalId}
+                    onChange={(e) => setProfessionalId(e.target.value)}
+                    className="w-full rounded-xl border border-[#EFE4E9] px-3.5 py-2 text-sm focus:border-[#D98BA7] focus:outline-none"
+                  >
+                    <option value="">Sem cobertura (definir depois)</option>
+                    {professionals.map((pr) => (
+                      <option key={pr.id} value={pr.id}>
+                        {pr.full_name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-[#39333A] mb-1">
+                    Início previsto *
+                  </label>
+                  <input
+                    type="datetime-local"
+                    required
+                    value={startAtLocal}
+                    onChange={(e) => setStartAtLocal(e.target.value)}
+                    className="w-full rounded-xl border border-[#EFE4E9] px-3 py-2 text-sm focus:border-[#D98BA7] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#39333A] mb-1">
+                    Término previsto *
+                  </label>
+                  <input
+                    type="datetime-local"
+                    required
+                    value={endAtLocal}
+                    onChange={(e) => setEndAtLocal(e.target.value)}
+                    className="w-full rounded-xl border border-[#EFE4E9] px-3 py-2 text-sm focus:border-[#D98BA7] focus:outline-none"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#39333A] mb-1">
+                  Observações da escala
+                </label>
+                <textarea
+                  rows={2}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  className="w-full rounded-xl border border-[#EFE4E9] px-3.5 py-2 text-sm focus:border-[#D98BA7] focus:outline-none"
+                />
+              </div>
+              <div className="flex justify-end gap-3 pt-4 border-t border-[#EFE4E9]">
+                <button
+                  type="button"
+                  onClick={() => setCreateOpen(false)}
+                  className="rounded-xl border border-[#EFE4E9] px-4 py-2 text-xs font-medium cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="rounded-xl bg-[#D98BA7] hover:bg-[#C87493] text-white px-5 py-2 text-xs font-medium cursor-pointer"
+                >
+                  {saving ? 'Validando conflito...' : 'Salvar plantão'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Manage / Substitute / Absence Modal */}
+      {editingShift && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#39333A]/40 p-4">
+          <div className="bg-white rounded-2xl border border-[#EFE4E9] w-full max-w-lg p-6">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h2 className="font-display text-lg font-semibold text-[#39333A]">
+                  Gerenciar plantão
+                </h2>
+                <p className="text-xs text-[#89818A] mt-0.5">
+                  {editingShift.patient_name} · {formatDateTimeBr(editingShift.start_at)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingShift(null)}
+                className="p-1.5 rounded-lg text-[#89818A] hover:bg-[#FDF8FA] cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleUpdateShift} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-[#39333A] mb-1">
+                  Profissional titular
+                </label>
+                <select
+                  value={editProfId}
+                  onChange={(e) => setEditProfId(e.target.value)}
+                  className="w-full rounded-xl border border-[#EFE4E9] px-3.5 py-2 text-sm focus:border-[#D98BA7] focus:outline-none"
+                >
+                  <option value="">Sem cobertura</option>
+                  {professionals.map((pr) => (
+                    <option key={pr.id} value={pr.id}>
+                      {pr.full_name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#39333A] mb-1">
+                  Substituição (opcional)
+                </label>
+                <select
+                  value={editRepProfId}
+                  onChange={(e) => {
+                    setEditRepProfId(e.target.value);
+                    if (e.target.value) setEditStatus('substituido');
+                  }}
+                  className="w-full rounded-xl border border-[#EFE4E9] px-3.5 py-2 text-sm focus:border-[#D98BA7] focus:outline-none"
+                >
+                  <option value="">Nenhuma substituição</option>
+                  {professionals.map((pr) => (
+                    <option key={pr.id} value={pr.id}>
+                      {pr.full_name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#39333A] mb-1">
+                  Situação do plantão
+                </label>
+                <select
+                  value={editStatus}
+                  onChange={(e) => setEditStatus(e.target.value as ShiftStatus)}
+                  className="w-full rounded-xl border border-[#EFE4E9] px-3.5 py-2 text-sm focus:border-[#D98BA7] focus:outline-none"
+                >
+                  <option value="agendado">Agendado</option>
+                  <option value="em_andamento">Em andamento</option>
+                  <option value="concluido">Concluído</option>
+                  <option value="descoberto">Sem cobertura</option>
+                  <option value="substituido">Substituído</option>
+                  <option value="falta">Falta registrada</option>
+                  <option value="cancelado">Cancelado</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#39333A] mb-1">
+                  Motivo / observação operacional
+                </label>
+                <textarea
+                  rows={2}
+                  value={editNotes}
+                  onChange={(e) => setEditNotes(e.target.value)}
+                  className="w-full rounded-xl border border-[#EFE4E9] px-3.5 py-2 text-sm focus:border-[#D98BA7] focus:outline-none"
+                />
+              </div>
+              <div className="flex justify-end gap-3 pt-4 border-t border-[#EFE4E9]">
+                <button
+                  type="button"
+                  onClick={() => setEditingShift(null)}
+                  className="rounded-xl border border-[#EFE4E9] px-4 py-2 text-xs font-medium cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="rounded-xl bg-[#D98BA7] hover:bg-[#C87493] text-white px-5 py-2 text-xs font-medium cursor-pointer"
+                >
+                  {saving ? 'Atualizando...' : 'Salvar alteração'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

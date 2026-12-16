@@ -1,0 +1,413 @@
+import React, { useState } from 'react';
+import { CheckCircle2, Clock, LocateFixed, LogIn, LogOut, MapPin } from 'lucide-react';
+import { apiFetch, formatDateTimeBr, shiftStatusLabel } from '../../lib/api.ts';
+import type { Shift } from '../../types.ts';
+
+interface ProfissionalCheckInOutProps {
+  shifts: Shift[];
+  onCompleted: () => Promise<void>;
+}
+
+export const ProfissionalCheckInOut: React.FC<ProfissionalCheckInOutProps> = ({
+  shifts,
+  onCompleted,
+}) => {
+  const [activeShift, setActiveShift] = useState<Shift | null>(null);
+  const [mode, setMode] = useState<'in' | 'out' | null>(null);
+  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [locStatus, setLocStatus] = useState<string>('');
+  const [locationNote, setLocationNote] = useState('');
+  const [finalNotes, setFinalNotes] = useState('');
+  const [handoverSummary, setHandoverSummary] = useState('');
+  const [handoverPending, setHandoverPending] = useState('');
+  const [handoverMeds, setHandoverMeds] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+
+  const requestPointLocation = () => {
+    setError(null);
+    if (!navigator.geolocation) {
+      setLocStatus('Geolocalização não suportada neste dispositivo. Informe a justificativa abaixo.');
+      return;
+    }
+    setLocStatus('Obtendo localização pontual...');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        setLocStatus(
+          `Localização pontual capturada (${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)}).`,
+        );
+      },
+      () => {
+        setCoords(null);
+        setLocStatus(
+          'Permissão de localização não concedida ou indisponível. Informe uma justificativa.',
+        );
+      },
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 },
+    );
+  };
+
+  const openCheckIn = (s: Shift) => {
+    setActiveShift(s);
+    setMode('in');
+    setCoords(null);
+    setLocStatus('');
+    setLocationNote('');
+    setError(null);
+    setSuccess(null);
+  };
+
+  const openCheckOut = (s: Shift) => {
+    setActiveShift(s);
+    setMode('out');
+    setCoords(null);
+    setLocStatus('');
+    setLocationNote('');
+    setFinalNotes('');
+    setHandoverSummary('');
+    setHandoverPending('');
+    setHandoverMeds('');
+    setError(null);
+    setSuccess(null);
+  };
+
+  const handleConfirmCheckIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeShift) return;
+    if (!coords && !locationNote.trim()) {
+      setError('Capture sua localização pontual ou informe o motivo de não disponibilidade.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await apiFetch<{ checkInAt: string; delayMinutes: number }>(
+        '/api/attendance/check-in',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            shiftId: activeShift.id,
+            lat: coords?.lat ?? null,
+            lng: coords?.lng ?? null,
+            locationNote,
+          }),
+        },
+      );
+      setSuccess(
+        `Check-in registrado pelo servidor às ${formatDateTimeBr(res.checkInAt)}.`,
+      );
+      setActiveShift(null);
+      setMode(null);
+      await onCompleted();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao registrar check-in.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleConfirmCheckOut = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeShift) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await apiFetch<{ checkOutAt: string }>('/api/attendance/check-out', {
+        method: 'POST',
+        body: JSON.stringify({
+          shiftId: activeShift.id,
+          lat: coords?.lat ?? null,
+          lng: coords?.lng ?? null,
+          locationNote,
+          finalNotes,
+          handoverSummary,
+          handoverPending,
+          handoverMeds,
+        }),
+      });
+      setSuccess(
+        `Plantão finalizado com sucesso às ${formatDateTimeBr(res.checkOutAt)}.`,
+      );
+      setActiveShift(null);
+      setMode(null);
+      await onCompleted();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao finalizar plantão.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const actionableShifts = shifts.filter(
+    (s) => s.status === 'agendado' || s.status === 'em_andamento' || s.status === 'substituido',
+  );
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="font-display text-2xl font-bold text-[#39333A]">
+          Check-in / Check-out
+        </h1>
+        <p className="text-sm text-[#89818A] mt-1">
+          Registre o início e o encerramento de cada plantão. Horários são validados automaticamente pelo servidor.
+        </p>
+      </div>
+
+      {error && (
+        <div className="rounded-xl bg-[#F8E1E5] px-4 py-3 text-sm text-[#8C2D41]">{error}</div>
+      )}
+      {success && (
+        <div className="rounded-xl bg-[#DCEFE5] px-4 py-3 text-sm text-[#1F5B3F] flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{success}</span>
+        </div>
+      )}
+
+      {/* Action Form when a shift is selected */}
+      {activeShift && mode === 'in' && (
+        <form
+          onSubmit={handleConfirmCheckIn}
+          className="bg-white rounded-2xl border border-[#D98BA7] p-6 space-y-4"
+        >
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="font-display text-lg font-semibold text-[#39333A]">
+                Iniciar plantão — {activeShift.patient_name}
+              </h2>
+              <p className="text-xs text-[#89818A] mt-0.5 tabular-nums">
+                Previsto: {formatDateTimeBr(activeShift.start_at)} até{' '}
+                {formatDateTimeBr(activeShift.end_at)}
+              </p>
+            </div>
+          </div>
+
+          <div className="rounded-xl bg-[#FDF8FA] border border-[#EFE4E9] p-4 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="text-xs text-[#39333A]">
+                <strong>Localização pontual (opcional):</strong> usada apenas neste momento do check-in, sem rastreamento contínuo.
+              </div>
+              <button
+                type="button"
+                onClick={requestPointLocation}
+                className="flex items-center justify-center gap-2 rounded-xl border border-[#D98BA7] bg-white hover:bg-[#F7E8EE] px-4 py-2.5 text-xs font-medium text-[#39333A] cursor-pointer shrink-0 min-h-[44px]"
+              >
+                <LocateFixed className="w-4 h-4 text-[#D98BA7]" />
+                Capturar localização atual
+              </button>
+            </div>
+            {locStatus && (
+              <div className="text-xs text-[#89818A] flex items-center gap-1.5">
+                <MapPin className="w-3.5 h-3.5 text-[#D98BA7] shrink-0" />
+                <span>{locStatus}</span>
+              </div>
+            )}
+            <div>
+              <label className="block text-xs font-medium text-[#39333A] mb-1">
+                {coords
+                  ? 'Observação adicional (opcional)'
+                  : 'Justificativa caso não seja possível enviar localização *'}
+              </label>
+              <input
+                type="text"
+                required={!coords}
+                value={locationNote}
+                onChange={(e) => setLocationNote(e.target.value)}
+                placeholder="Ex.: Sinal de GPS indisponível no apartamento"
+                className="w-full rounded-xl border border-[#EFE4E9] bg-white px-3.5 py-2.5 text-sm focus:border-[#D98BA7] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row justify-end gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveShift(null);
+                setMode(null);
+              }}
+              className="rounded-xl border border-[#EFE4E9] px-4 py-3 text-sm font-medium text-[#39333A] cursor-pointer min-h-[44px]"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={busy}
+              className="flex items-center justify-center gap-2 rounded-xl bg-[#D98BA7] hover:bg-[#C87493] text-white px-6 py-3 text-sm font-medium cursor-pointer min-h-[44px]"
+            >
+              <LogIn className="w-4 h-4" />
+              {busy ? 'Registrando...' : 'Confirmar início do plantão'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {activeShift && mode === 'out' && (
+        <form
+          onSubmit={handleConfirmCheckOut}
+          className="bg-white rounded-2xl border border-[#D98BA7] p-6 space-y-4"
+        >
+          <div>
+            <h2 className="font-display text-lg font-semibold text-[#39333A]">
+              Finalizar plantão — {activeShift.patient_name}
+            </h2>
+            <p className="text-xs text-[#89818A] mt-0.5 tabular-nums">
+              Entrada registrada às {formatDateTimeBr(activeShift.check_in_at)}
+            </p>
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl bg-[#FDF8FA] border border-[#EFE4E9] p-4">
+            <span className="text-xs text-[#39333A]">
+              Deseja registrar sua localização pontual de saída? (Opcional)
+            </span>
+            <button
+              type="button"
+              onClick={requestPointLocation}
+              className="flex items-center justify-center gap-2 rounded-xl border border-[#EFE4E9] bg-white px-3.5 py-2 text-xs font-medium text-[#39333A] cursor-pointer min-h-[44px]"
+            >
+              <LocateFixed className="w-4 h-4 text-[#D98BA7]" />
+              Capturar localização
+            </button>
+          </div>
+          {locStatus && <div className="text-xs text-[#89818A]">{locStatus}</div>}
+
+          <div>
+            <label className="block text-xs font-medium text-[#39333A] mb-1">
+              Observações finais do plantão
+            </label>
+            <textarea
+              rows={2}
+              value={finalNotes}
+              onChange={(e) => setFinalNotes(e.target.value)}
+              placeholder="Resumo geral das condições do paciente ao término..."
+              className="w-full rounded-xl border border-[#EFE4E9] px-3.5 py-2.5 text-sm focus:border-[#D98BA7] focus:outline-none"
+            />
+          </div>
+
+          <div className="border-t border-[#EFE4E9] pt-4 space-y-3">
+            <div className="text-xs font-semibold text-[#39333A]">
+              Passagem de plantão (opcional agora — recomenda-se preencher ao sair)
+            </div>
+            <div>
+              <label className="block text-xs text-[#89818A] mb-1">
+                Resumo para o próximo profissional
+              </label>
+              <textarea
+                rows={2}
+                value={handoverSummary}
+                onChange={(e) => setHandoverSummary(e.target.value)}
+                placeholder="Como o paciente evoluiu durante o turno..."
+                className="w-full rounded-xl border border-[#EFE4E9] px-3.5 py-2 text-sm"
+              />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs text-[#89818A] mb-1">Pendências</label>
+                <input
+                  type="text"
+                  value={handoverPending}
+                  onChange={(e) => setHandoverPending(e.target.value)}
+                  className="w-full rounded-xl border border-[#EFE4E9] px-3.5 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-[#89818A] mb-1">
+                  Alertas de medicação / cuidados
+                </label>
+                <input
+                  type="text"
+                  value={handoverMeds}
+                  onChange={(e) => setHandoverMeds(e.target.value)}
+                  className="w-full rounded-xl border border-[#EFE4E9] px-3.5 py-2 text-sm"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row justify-end gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveShift(null);
+                setMode(null);
+              }}
+              className="rounded-xl border border-[#EFE4E9] px-4 py-3 text-sm font-medium text-[#39333A] cursor-pointer min-h-[44px]"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={busy}
+              className="flex items-center justify-center gap-2 rounded-xl bg-[#D98BA7] hover:bg-[#C87493] text-white px-6 py-3 text-sm font-medium cursor-pointer min-h-[44px]"
+            >
+              <LogOut className="w-4 h-4" />
+              {busy ? 'Finalizando...' : 'Confirmar encerramento do plantão'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* List of actionable shifts */}
+      <div className="space-y-3">
+        {actionableShifts.length === 0 ? (
+          <div className="bg-white rounded-2xl border border-[#EFE4E9] p-10 text-center text-sm text-[#89818A]">
+            Você não possui plantões abertos ou agendados para check-in/check-out no momento.
+          </div>
+        ) : (
+          actionableShifts.map((s) => {
+            const checkedIn = Boolean(s.check_in_at);
+            const checkedOut = Boolean(s.check_out_at);
+            return (
+              <div
+                key={s.id}
+                className="bg-white rounded-2xl border border-[#EFE4E9] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+              >
+                <div className="space-y-1">
+                  <div className="text-base font-semibold text-[#39333A]">{s.patient_name}</div>
+                  {s.patient_address && (
+                    <div className="text-xs text-[#89818A]">{s.patient_address}</div>
+                  )}
+                  <div className="text-xs text-[#89818A] tabular-nums flex items-center gap-2">
+                    <Clock className="w-3.5 h-3.5 text-[#D98BA7]" />
+                    <span>
+                      {formatDateTimeBr(s.start_at)} até {formatDateTimeBr(s.end_at)} ·{' '}
+                      {shiftStatusLabel(s.status)}
+                    </span>
+                  </div>
+                  {checkedIn && (
+                    <div className="text-xs text-[#1F5B3F] font-medium tabular-nums">
+                      Entrada registrada: {formatDateTimeBr(s.check_in_at)}
+                    </div>
+                  )}
+                </div>
+
+                <div className="shrink-0">
+                  {!checkedIn ? (
+                    <button
+                      type="button"
+                      onClick={() => openCheckIn(s)}
+                      className="w-full sm:w-auto flex items-center justify-center gap-2 rounded-xl bg-[#D98BA7] hover:bg-[#C87493] text-white text-sm font-medium px-5 py-3 cursor-pointer min-h-[44px]"
+                    >
+                      <LogIn className="w-4 h-4" />
+                      Iniciar plantão
+                    </button>
+                  ) : !checkedOut ? (
+                    <button
+                      type="button"
+                      onClick={() => openCheckOut(s)}
+                      className="w-full sm:w-auto flex items-center justify-center gap-2 rounded-xl bg-[#39333A] hover:bg-[#272228] text-white text-sm font-medium px-5 py-3 cursor-pointer min-h-[44px]"
+                    >
+                      <LogOut className="w-4 h-4" />
+                      Finalizar plantão
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+};

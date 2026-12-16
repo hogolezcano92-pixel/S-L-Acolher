@@ -1,0 +1,8 @@
+{
+  "name": "S&L Acolher",
+  "description": "Plataforma operacional de Home Care — Gestão inteligente. Cuidado presente.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
