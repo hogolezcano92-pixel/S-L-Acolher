@@ -60,11 +60,11 @@ export const AppShell: React.FC<AppShellProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#FDF8FA] flex flex-col lg:flex-row">
+    <div className="min-h-screen bg-[#FBF7F9] flex flex-col lg:flex-row">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:w-[260px] lg:shrink-0 bg-white border-r border-[#EFE4E9] flex-col justify-between sticky top-0 h-screen">
+      <aside className="hidden lg:flex lg:w-[268px] lg:shrink-0 bg-white/95 border-r border-[#EFE4E9] flex-col justify-between sticky top-0 h-screen shadow-[4px_0_24px_rgba(73,44,57,0.025)]">
         <div className="flex flex-col min-h-0 flex-1">
-          <div className="px-5 py-5 border-b border-[#EFE4E9] flex items-center gap-3">
+          <div className="px-5 py-6 border-b border-[#F3EAF0] flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-[#F7E8EE] flex items-center justify-center text-[#D98BA7] shrink-0">
               <HeartHandshake className="w-5 h-5" />
             </div>
@@ -86,7 +86,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                   onClick={() => handleSelect(item.id)}
                   className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
                     active
-                      ? 'bg-[#F7E8EE] text-[#39333A]'
+                      ? 'bg-[#F8EDF1] text-[#39333A] shadow-[inset_3px_0_0_#D98BA7]'
                       : 'text-[#89818A] hover:bg-[#FDF8FA] hover:text-[#39333A]'
                   }`}
                 >
@@ -188,7 +188,7 @@ export const AppShell: React.FC<AppShellProps> = ({
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Clean Top Header */}
-        <header className="bg-white border-b border-[#EFE4E9] px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4 sticky top-0 z-30">
+        <header className="bg-white/95 backdrop-blur-md border-b border-[#EFE4E9] px-4 sm:px-6 lg:px-8 h-[68px] flex items-center justify-between gap-4 sticky top-0 z-30 shadow-[0_2px_12px_rgba(73,44,57,0.025)]">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -295,7 +295,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1360px] w-full mx-auto">
+        <main className="sl-main-content flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
           {children}
         </main>
       </div>
