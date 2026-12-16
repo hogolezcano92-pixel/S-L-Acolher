@@ -140,11 +140,11 @@ export const GestaoDashboard: React.FC<GestaoDashboardProps> = ({ onNavigate }) 
   ];
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-7">
       {/* Header row */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-bold text-[#39333A]">
+          <h1 className="font-display text-[26px] sm:text-[28px] font-semibold tracking-tight text-[#39333A]">
             Visão Geral da Operação
           </h1>
           <p className="text-sm text-[#89818A] mt-1">
@@ -186,13 +186,13 @@ export const GestaoDashboard: React.FC<GestaoDashboardProps> = ({ onNavigate }) 
               key={card.label}
               type="button"
               onClick={() => onNavigate(card.tab)}
-              className={`text-left rounded-2xl border p-5 transition-colors hover:border-[#D98BA7] cursor-pointer ${surface}`}
+              className={`group text-left rounded-[20px] border p-5 sm:p-5.5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_28px_rgba(80,45,60,0.08)] hover:border-[#E7C6D3] cursor-pointer ${surface} shadow-[0_2px_10px_rgba(80,45,60,0.035)]`}
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-[#89818A]">{card.label}</span>
                 {card.icon}
               </div>
-              <div className="mt-3 font-display text-3xl font-bold text-[#39333A] tabular-nums">
+              <div className="mt-4 font-display text-[32px] leading-none font-semibold tracking-tight text-[#39333A] tabular-nums">
                 {card.value}
               </div>
             </button>
