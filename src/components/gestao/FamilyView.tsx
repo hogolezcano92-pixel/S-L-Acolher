@@ -179,7 +179,7 @@ export const FamilyView: React.FC = () => {
         </div>
         <button
           type="button"
-          onClick={() => setCreateOpen(true)}
+          onClick={() => { setPendingPhoto(null); setCreateOpen(true); }}
           className="flex items-center justify-center gap-2 rounded-xl bg-[#D98BA7] hover:bg-[#C87493] text-white text-xs font-medium px-4 py-2.5 cursor-pointer shrink-0"
         >
           <Plus className="w-4 h-4" />
@@ -319,7 +319,7 @@ export const FamilyView: React.FC = () => {
               </h2>
               <button
                 type="button"
-                onClick={() => setCreateOpen(false)}
+                onClick={() => { setCreateOpen(false); setPendingPhoto(null); }}
                 className="p-1.5 rounded-lg text-[#89818A] hover:bg-[#FDF8FA] cursor-pointer"
               >
                 <X className="w-5 h-5" />
