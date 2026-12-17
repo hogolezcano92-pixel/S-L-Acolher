@@ -62,9 +62,9 @@ export const ProfileAvatar: React.FC<ProfileAvatarProps> = ({
         className={`group relative ${dimensions} overflow-hidden rounded-full border-2 border-[#F1DCE5] bg-gradient-to-br from-[#FCEEF3] to-[#F5DCE6] shadow-sm`}>
         {preview ? <img src={preview} alt={`Foto de ${name}`} className="w-full h-full object-cover" />
           : <UserRound className="w-1/2 h-1/2 text-[#A64D78] mx-auto" />}
-        <span className="absolute inset-0 flex items-center justify-center bg-[#57243F]/0 text-white transition group-hover:bg-[#57243F]/35">
+        {!readOnly && <span className="absolute inset-0 flex items-center justify-center bg-[#57243F]/0 text-white transition group-hover:bg-[#57243F]/35">
           <Camera className="w-4 h-4 opacity-0 group-hover:opacity-100" />
-        </span>
+        </span>}
         {saving && <span className="absolute inset-0 bg-white/75 flex items-center justify-center text-[9px] font-semibold text-[#A64D78]">...</span>}
       </button>
       {!readOnly && <input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden"
