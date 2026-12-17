@@ -317,6 +317,10 @@ export default async function handler(req: Req, res: Res): Promise<void> {
           check_out_at: canAttendance ? a.check_out_at ?? null : null,
           check_in_lat: profile.role === "gestao" ? a.check_in_lat ?? null : undefined,
           check_in_lng: profile.role === "gestao" ? a.check_in_lng ?? null : undefined,
+          check_out_lat: profile.role === "gestao" ? a.check_out_lat ?? null : undefined,
+          check_out_lng: profile.role === "gestao" ? a.check_out_lng ?? null : undefined,
+          check_in_address: canAttendance ? a.check_in_address ?? null : null,
+          check_out_address: canAttendance ? a.check_out_address ?? null : null,
           check_in_location_note: canAttendance ? a.check_in_location_note ?? null : null,
           check_out_location_note: canAttendance ? a.check_out_location_note ?? null : null,
           final_notes: canAttendance ? a.final_notes ?? null : null,
@@ -390,11 +394,11 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       const existing = (await rows("shift_attendance", `&shift_id=eq.${enc(shiftId)}&limit=1`))[0];
       if (existing?.check_in_at) return fail(res, 409, "Check-in já registrado para este plantão.");
       const hasCoords = typeof body.lat === "number" && typeof body.lng === "number";
-      if (!hasCoords && !clean(body.locationNote)) return fail(res, 400, "Informe uma justificativa se a localização não estiver disponível.");
+      if (!hasCoords && !clean(body.address) && !clean(body.locationNote)) return fail(res, 400, "Informe o endereço do local ou uma justificativa se a localização não estiver disponível.");
       const now = iso(), delay = Math.max(0, Math.round((Date.now() - new Date(shift.start_at).getTime()) / 60000));
       const values = { shift_id: shiftId, professional_id: profile.professionalId, patient_id: shift.patient_id,
         check_in_at: now, check_in_lat: hasCoords ? body.lat : null, check_in_lng: hasCoords ? body.lng : null,
-        check_in_location_note: clean(body.locationNote) ?? (hasCoords ? "Localização capturada no check-in" : null),
+        check_in_address: clean(body.address), check_in_location_note: clean(body.locationNote) ?? (hasCoords ? "Localização capturada no check-in" : null),
         delay_minutes: delay, created_at: now, updated_at: now };
       if (existing) await adminRest(`shift_attendance?id=eq.${enc(existing.id)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify(values) });
       else await adminRest("shift_attendance", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify(values) });
@@ -414,6 +418,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       const now = iso(), hasCoords = typeof body.lat === "number" && typeof body.lng === "number";
       await adminRest(`shift_attendance?id=eq.${enc(att.id)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
         check_out_at: now, check_out_lat: hasCoords ? body.lat : null, check_out_lng: hasCoords ? body.lng : null,
+        check_out_address: clean(body.address),
         check_out_location_note: clean(body.locationNote) ?? (hasCoords ? "Localização capturada no check-out" : "Localização não capturada"),
         final_notes: clean(body.finalNotes), updated_at: now,
       }) });
@@ -640,7 +645,9 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       const reportShifts=shifts.filter(x=>x.status!=="cancelado"&&selected(x)&&inRange(x.start_at)).map(x=>{
         const a=attMap.get(x.id)??{};
         return {...x,patient_name:patientMap.get(x.patient_id)??null,professional_name:proMap.get(x.replacement_professional_id)??proMap.get(x.professional_id)??null,
-          check_in_at:a.check_in_at??null,check_out_at:a.check_out_at??null,delay_minutes:a.delay_minutes??0,final_notes:a.final_notes??null};
+          check_in_at:a.check_in_at??null,check_out_at:a.check_out_at??null,
+          check_in_address:a.check_in_address??null,check_out_address:a.check_out_address??null,
+          delay_minutes:a.delay_minutes??0,final_notes:a.final_notes??null};
       });
       const reportCare=careRecords.filter(x=>selected(x)&&inRange(x.created_at)).map(x=>({...x,patient_name:patientMap.get(x.patient_id)??null,professional_name:proMap.get(x.professional_id)??null}));
       const reportIncidents=incidents.filter(x=>selected(x)&&inRange(x.created_at)).map(x=>({...x,patient_name:patientMap.get(x.patient_id)??null,professional_name:proMap.get(x.professional_id)??null}));
