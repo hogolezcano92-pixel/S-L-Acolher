@@ -60,7 +60,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onAuthenticated }) => {
     }
     setLoading(true);
     try {
-      const res = await apiFetch<{ token: string; profile: AuthProfile }>(
+      const res = await apiFetch<{ token: string; refreshToken: string; profile: AuthProfile }>(
         '/api/auth/bootstrap-admin',
         {
           method: 'POST',
@@ -73,7 +73,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onAuthenticated }) => {
           }),
         },
       );
-      setSessionToken(res.token);
+      setSessionToken(res.token, res.refreshToken);
       onAuthenticated(res.profile, 'Conta principal da Gestão Operacional ativada.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao configurar acesso inicial.');
