@@ -1,27 +1,66 @@
-// Bearer token held strictly in memory (never localStorage or sessionStorage)
+// Supabase access and refresh tokens are held only in memory.
 let sessionToken: string | null = null;
+let sessionRefreshToken: string | null = null;
 
-export function setSessionToken(token: string | null): void {
+export function setSessionToken(token: string | null, refreshToken?: string | null): void {
   sessionToken = token;
+  if (token === null) {
+    sessionRefreshToken = null;
+  } else if (refreshToken !== undefined) {
+    sessionRefreshToken = refreshToken;
+  }
 }
 
 export function getSessionToken(): string | null {
   return sessionToken;
 }
 
+async function refreshSession(): Promise<boolean> {
+  if (!sessionRefreshToken) return false;
+  try {
+    const res = await fetch("/api/auth/refresh", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refreshToken: sessionRefreshToken }),
+    });
+    if (!res.ok) {
+      setSessionToken(null);
+      return false;
+    }
+    const data = (await res.json()) as { token?: string; refreshToken?: string };
+    if (!data.token || !data.refreshToken) {
+      setSessionToken(null);
+      return false;
+    }
+    setSessionToken(data.token, data.refreshToken);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function authHeaders(options: RequestInit): Headers {
+  const headers = new Headers(options.headers);
+  if (sessionToken) headers.set("Authorization", `Bearer ${sessionToken}`);
+  if (
+    options.body &&
+    !(options.body instanceof FormData) &&
+    !headers.has("Content-Type")
+  ) {
+    headers.set("Content-Type", "application/json");
+  }
+  return headers;
+}
+
 export async function apiFetch<T>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
-  const headers = new Headers(options.headers);
-  if (sessionToken) {
-    headers.set('Authorization', `Bearer ${sessionToken}`);
-  }
-  if (options.body && !(options.body instanceof FormData) && !headers.has('Content-Type')) {
-    headers.set('Content-Type', 'application/json');
+  let res = await fetch(path, { ...options, headers: authHeaders(options) });
+  if (res.status === 401 && sessionRefreshToken && (await refreshSession())) {
+    res = await fetch(path, { ...options, headers: authHeaders(options) });
   }
 
-  const res = await fetch(path, { ...options, headers });
   const text = await res.text();
   let data: Record<string, unknown> = {};
   if (text) {
@@ -34,8 +73,8 @@ export async function apiFetch<T>(
 
   if (!res.ok) {
     const errMsg =
-      typeof data['error'] === 'string'
-        ? data['error']
+      typeof data["error"] === "string"
+        ? data["error"]
         : `Erro na requisição (${res.status})`;
     throw new Error(errMsg);
   }
@@ -43,15 +82,17 @@ export async function apiFetch<T>(
 }
 
 export async function fetchAuthorizedFileBlobUrl(docId: string): Promise<string> {
-  const headers = new Headers();
-  if (sessionToken) {
-    headers.set('Authorization', `Bearer ${sessionToken}`);
+  const request = () => {
+    const headers = new Headers();
+    if (sessionToken) headers.set("Authorization", `Bearer ${sessionToken}`);
+    return fetch(`/api/documents/${encodeURIComponent(docId)}/file`, { headers });
+  };
+  let res = await request();
+  if (res.status === 401 && sessionRefreshToken && (await refreshSession())) {
+    res = await request();
   }
-  const res = await fetch(`/api/documents/${encodeURIComponent(docId)}/file`, {
-    headers,
-  });
   if (!res.ok) {
-    throw new Error('Não foi possível abrir o arquivo autorizado.');
+    throw new Error("Não foi possível abrir o arquivo autorizado.");
   }
   const blob = await res.blob();
   return URL.createObjectURL(blob);
