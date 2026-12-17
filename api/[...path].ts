@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { Buffer } from "node:buffer";
-import { adminRest, createAuthUser, getAuthenticatedProfile, type ApiProfile } from "../src/server/supabase-api.ts";
+import { adminRest, createAuthUser, getAuthenticatedProfile, supabaseConfig, type ApiProfile } from "../src/server/supabase-api.ts";
 
 type Req = { method?: string; body?: unknown; headers: { authorization?: string }; url?: string; query?: Record<string, unknown> };
 type Res = { status(code: number): Res; json(body: unknown): void };
