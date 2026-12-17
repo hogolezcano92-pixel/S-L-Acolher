@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { Buffer } from "node:buffer";
-import { adminRest, createAuthUser, getAuthenticatedProfile, supabaseConfig, type ApiProfile } from "../supabase-api.ts";
+import { adminRest, createAuthUser, getAuthenticatedProfile, supabaseConfig, createPhotoSignedUrl, type ApiProfile } from "../supabase-api.ts";
 
 type Req = { method?: string; body?: unknown; headers: { authorization?: string }; url?: string; query?: Record<string, unknown> };
 type Res = { status(code: number): Res; json(body: unknown): void };
@@ -62,6 +62,60 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     const profile = await getAuthenticatedProfile(req.headers.authorization);
     if (!profile) return fail(res, 401, "Sessão não autenticada ou expirada.");
     const body = asBody(req.body);
+
+    // PRIVATE PROFILE PHOTOS
+    if (route === "/profile-photo" && method === "POST") {
+      const entityType = clean(body.entityType);
+      const entityId = clean(body.entityId);
+      const fileBase64 = typeof body.fileBase64 === "string" ? body.fileBase64 : "";
+      const mimeType = clean(body.mimeType);
+      if (!entityType || !entityId || !fileBase64 || !mimeType) return fail(res, 400, "Selecione uma imagem válida.");
+      if (!["patient", "professional", "family", "profile"].includes(entityType)) return fail(res, 400, "Tipo de perfil inválido.");
+      if (!["image/jpeg", "image/png", "image/webp"].includes(mimeType)) return fail(res, 400, "Use imagem JPG, PNG ou WebP.");
+      const bytes = Buffer.from(fileBase64, "base64");
+      if (!bytes.length || bytes.length > 3 * 1024 * 1024) return fail(res, 413, "A imagem deve ter até 3 MB.");
+      let table = "profiles", rowId = entityId, pathPrefix = "profiles";
+      if (entityType === "patient") {
+        if (profile.role !== "gestao") return fail(res, 403, "Apenas a Gestão pode alterar a foto do paciente.");
+        table = "patients"; pathPrefix = "patients";
+      } else if (entityType === "professional") {
+        const item = (await rows("professionals", `&id=eq.${enc(entityId)}&limit=1`))[0];
+        if (!item) return fail(res, 404, "Profissional não encontrado.");
+        if (profile.role !== "gestao" && item.profile_id !== profile.id) return fail(res, 403, "Você só pode alterar sua própria foto.");
+        rowId = item.profile_id;
+      } else if (entityType === "family") {
+        const item = (await rows("family_members", `&id=eq.${enc(entityId)}&limit=1`))[0];
+        if (!item) return fail(res, 404, "Familiar não encontrado.");
+        if (profile.role !== "gestao" && item.profile_id !== profile.id) return fail(res, 403, "Você só pode alterar sua própria foto.");
+        rowId = item.profile_id;
+      } else if (entityType === "profile") {
+        if (profile.role !== "gestao" && entityId !== profile.id) return fail(res, 403, "Você só pode alterar sua própria foto.");
+      }
+      const current = (await rows(table, `&id=eq.${enc(rowId)}&limit=1`))[0];
+      if (!current) return fail(res, 404, "Perfil não encontrado.");
+      const extension = mimeType === "image/jpeg" ? "jpg" : mimeType === "image/png" ? "png" : "webp";
+      const storagePath = `${pathPrefix}/${rowId}/${crypto.randomUUID()}.${extension}`;
+      const cfg = supabaseConfig();
+      const upload = await fetch(`${cfg.url}/storage/v1/object/sl-acolher-avatars/${storagePath.split("/").map(encodeURIComponent).join("/")}`, {
+        method: "POST",
+        headers: { apikey: cfg.serviceKey, Authorization: `Bearer ${cfg.serviceKey}`, "Content-Type": mimeType, "x-upsert": "false" },
+        body: bytes,
+      });
+      if (!upload.ok) return fail(res, 502, "Não foi possível salvar a foto no armazenamento seguro.");
+      await adminRest(`${table}?id=eq.${enc(rowId)}`, {
+        method: "PATCH", headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({ photo_path: storagePath, updated_at: iso() }),
+      });
+      if (current.photo_path) {
+        await fetch(`${cfg.url}/storage/v1/object/sl-acolher-avatars/${String(current.photo_path).split("/").map(encodeURIComponent).join("/")}`, {
+          method: "DELETE", headers: { apikey: cfg.serviceKey, Authorization: `Bearer ${cfg.serviceKey}` },
+        }).catch(() => undefined);
+      }
+      await audit(profile, "PROFILE_PHOTO_UPDATED", entityType, rowId);
+      const photoUrl = await createPhotoSignedUrl(storagePath);
+      if (!photoUrl) return fail(res, 502, "Foto salva, mas não foi possível gerar a visualização.");
+      return res.status(200).json({ photoUrl });
+    }
 
     // DEMO DATA — stored exclusively in Supabase
     if (route === "/demo/seed" && method === "POST") {
