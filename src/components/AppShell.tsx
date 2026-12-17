@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import {
   Bell,
   CheckCheck,
-  HeartHandshake,
   LogOut,
   Menu,
   X,
