@@ -198,17 +198,17 @@ export const LoginView: React.FC<LoginViewProps> = ({ onAuthenticated }) => {
   ];
 
   return (
-    <div className="min-h-screen bg-[#FDF8FA] flex flex-col lg:flex-row">
+    <div className="min-h-screen bg-[linear-gradient(135deg,#fff_0%,#fdf7fa_55%,#f8eaf0_100%)] flex flex-col lg:flex-row">
       {/* Left: Auth & Brand Column */}
-      <div className="flex-1 flex flex-col justify-center px-6 py-10 sm:px-12 lg:px-16 xl:px-24 bg-white">
-        <div className="w-full max-w-[460px] mx-auto">
+      <div className="flex-1 flex flex-col justify-center px-5 py-8 sm:px-10 lg:px-14 xl:px-20 bg-white/90 backdrop-blur-sm">
+        <div className="w-full max-w-[520px] mx-auto">
           {/* Brand Lockup */}
-          <div className="flex items-center gap-3 mb-8">
-            <div className="w-10 h-10 rounded-xl bg-[#F7E8EE] flex items-center justify-center text-[#D98BA7]">
+          <div className="flex items-center gap-3 mb-10">
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#F8E8EF] to-[#F2D8E3] flex items-center justify-center text-[#C87493] shadow-sm">
               <HeartHandshake className="w-5 h-5" />
             </div>
             <div>
-              <h1 className="font-display text-2xl font-bold tracking-tight text-[#39333A]">
+              <h1 className="font-display text-[1.65rem] font-bold tracking-tight text-[#39333A]">
                 S&amp;L ACOLHER
               </h1>
               <p className="text-sm text-[#89818A]">Gestão inteligente. Cuidado presente.</p>
@@ -318,42 +318,50 @@ export const LoginView: React.FC<LoginViewProps> = ({ onAuthenticated }) => {
               {mode === 'login' && (
                 <>
                   <div className="mb-6">
-                    <h2 className="font-display text-xl font-semibold text-[#39333A]">
+                    <span className="inline-flex items-center rounded-full bg-[#F8EAF0] px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#B76B89] mb-3">Portal seguro</span>
+                    <h2 className="font-display text-2xl font-semibold tracking-tight text-[#39333A]">
                       Acessar plataforma
                     </h2>
-                    <p className="text-sm text-[#89818A] mt-1">
-                      Selecione seu perfil para orientar a entrada e informe suas credenciais.
+                    <p className="text-sm text-[#89818A] mt-2 leading-relaxed">
+                      Escolha seu ambiente de acesso e entre com suas credenciais.
                     </p>
                   </div>
 
                   {/* 3 Role Orientation Options */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-6">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-7">
                     {portalCards.map((item) => {
                       const active = selectedPortal === item.role;
                       return (
                         <button
                           key={item.role}
                           type="button"
-                          onClick={() => setSelectedPortal(item.role)}
-                          className={`text-left rounded-xl p-3 border transition-all cursor-pointer ${
+                          aria-pressed={active}
+                          onClick={() => {
+                            setSelectedPortal(item.role);
+                            setError(null);
+                          }}
+                          className={`group relative min-h-[142px] text-left rounded-2xl p-4 border transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#D98BA7]/20 ${
                             active
-                              ? 'border-[#D98BA7] bg-[#FDF8FA] text-[#39333A]'
-                              : 'border-[#EFE4E9] bg-white text-[#89818A] hover:border-[#D98BA7]/50 hover:text-[#39333A]'
+                              ? 'border-[#D98BA7] bg-gradient-to-br from-[#FFF9FB] to-[#F9EAF0] shadow-[0_8px_24px_rgba(190,112,143,0.12)]'
+                              : 'border-[#EFE4E9] bg-white hover:border-[#DDA6B9] hover:shadow-[0_8px_22px_rgba(80,45,60,0.06)]'
                           }`}
                         >
-                          <div
-                            className={`w-7 h-7 rounded-lg flex items-center justify-center mb-2 ${
-                              active
-                                ? 'bg-[#D98BA7] text-white'
-                                : 'bg-[#F7E8EE] text-[#D98BA7]'
-                            }`}
-                          >
-                            {item.icon}
+                          <div className="flex items-start justify-between gap-2">
+                            <div className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors ${
+                              active ? 'bg-[#D98BA7] text-white' : 'bg-[#F9EEF2] text-[#C77D99] group-hover:bg-[#F4E0E8]'
+                            }`}>
+                              {React.cloneElement(item.icon as React.ReactElement, { className: 'w-5 h-5' })}
+                            </div>
+                            <span className={`mt-1 w-4 h-4 rounded-full border flex items-center justify-center ${
+                              active ? 'border-[#C87493] bg-[#C87493]' : 'border-[#E7DCE1] bg-white'
+                            }`}>
+                              {active && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+                            </span>
                           </div>
-                          <div className="text-xs font-semibold leading-tight text-[#39333A]">
+                          <div className="mt-4 text-[13px] font-semibold leading-tight text-[#39333A]">
                             {item.title}
                           </div>
-                          <div className="text-[11px] text-[#89818A] mt-1 leading-snug">
+                          <div className="text-[11px] text-[#89818A] mt-1.5 leading-relaxed">
                             {item.desc}
                           </div>
                         </button>
@@ -440,11 +448,14 @@ export const LoginView: React.FC<LoginViewProps> = ({ onAuthenticated }) => {
                     </button>
                   </form>
 
-                  <p className="mt-5 text-xs text-[#89818A] flex items-center gap-1.5">
+                  <p className="mt-5 rounded-xl bg-[#FCF7F9] border border-[#F2E7EC] px-3.5 py-3 text-xs text-[#89818A] flex items-start gap-2">
                     <ShieldCheck className="w-3.5 h-3.5 text-[#D98BA7] shrink-0" />
                     <span>
                       Autorização validada no servidor conforme o perfil vinculado à sua conta.
                     </span>
+                  </p>
+                  <p className="mt-4 text-center text-[11px] leading-relaxed text-[#9A9098]">
+                    Primeiro acesso? A conta principal da Gestão é criada na ativação inicial. Os acessos de profissionais e familiares são cadastrados pela Gestão para manter cada vínculo protegido.
                   </p>
                 </>
               )}
@@ -592,7 +603,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onAuthenticated }) => {
       </div>
 
       {/* Right: Calm Home Care Editorial Panel */}
-      <div className="hidden lg:flex lg:w-[46%] xl:w-[48%] relative bg-[#F7E8EE] overflow-hidden">
+      <div className="hidden lg:flex lg:w-[44%] xl:w-[46%] min-h-screen sticky top-0 relative bg-[#F7E8EE] overflow-hidden">
         {!imgFailed ? (
           <img
             src="/src/assets/images/login_care_atmosphere_1797458604208.jpg"
@@ -607,11 +618,11 @@ export const LoginView: React.FC<LoginViewProps> = ({ onAuthenticated }) => {
           </div>
         )}
         <div className="absolute inset-0 bg-gradient-to-t from-[#39333A]/75 via-[#39333A]/20 to-transparent" />
-        <div className="absolute bottom-10 left-10 right-10 text-white max-w-md">
+        <div className="absolute bottom-12 left-10 right-10 text-white max-w-lg">
           <p className="text-xs tracking-wide text-[#F7E8EE] font-medium mb-2">
             Assistência Domiciliar S&amp;L Acolher
           </p>
-          <h3 className="font-display text-2xl font-semibold leading-snug">
+          <h3 className="font-display text-[1.8rem] font-semibold leading-snug drop-shadow-sm">
             Organização clínica para a gestão, praticidade para o plantão e tranquilidade para cada família.
           </h3>
         </div>
