@@ -197,3 +197,33 @@
     transform: scale(0.985);
   }
 }
+
+
+/* S&L Acolher — polished card surfaces and profile identity */
+@layer components {
+  .sl-main-content .bg-white.rounded-2xl.border,
+  .sl-main-content .bg-white.rounded-xl.border {
+    border-color: #F0E4EA;
+    box-shadow: 0 4px 18px rgba(91, 43, 66, 0.045);
+    transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+  }
+
+  .sl-main-content .bg-white.rounded-2xl.border:hover {
+    border-color: #E9CFDA;
+    box-shadow: 0 10px 28px rgba(91, 43, 66, 0.075);
+  }
+
+  .sl-main-content .bg-gradient-to-br {
+    background-image: linear-gradient(135deg, #FFF9FB 0%, #F9EAF0 100%);
+  }
+
+  .sl-main-content .text-\[\#D98BA7\] {
+    color: #C96F91;
+  }
+}
+
+@media (max-width: 640px) {
+  .sl-main-content .bg-white.rounded-2xl.border {
+    border-radius: 1.15rem;
+  }
+}
