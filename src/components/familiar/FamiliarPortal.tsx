@@ -17,6 +17,7 @@ import {
   recordTypeLabel,
   shiftStatusLabel,
 } from '../../lib/api.ts';
+import { ProfileAvatar } from '../ProfileAvatar.tsx';
 import type {
   AuthProfile,
   CareRecord,
