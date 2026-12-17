@@ -100,6 +100,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onAuthenticated }) => {
     try {
       const res = await apiFetch<{
         token: string;
+        refreshToken: string;
         profile: AuthProfile;
         redirectedNotice: string | null;
       }>('/api/auth/login', {
@@ -110,7 +111,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onAuthenticated }) => {
           selectedRole: selectedPortal,
         }),
       });
-      setSessionToken(res.token);
+      setSessionToken(res.token, res.refreshToken);
       onAuthenticated(res.profile, res.redirectedNotice);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Não foi possível entrar.');
