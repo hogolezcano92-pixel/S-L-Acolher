@@ -58,18 +58,30 @@ export const DocumentsView: React.FC = () => {
     setSaving(true);
     setError(null);
     try {
-      const form = new FormData();
-      form.append('category', category);
-      form.append('title', title);
-      form.append('description', description);
-      if (patientId) form.append('patientId', patientId);
-      if (professionalId) form.append('professionalId', professionalId);
-      form.append('releasedToFamily', String(releasedToFamily));
-      if (file) form.append('file', file);
+      let fileBase64: string | null = null;
+      if (file) {
+        if (file.size > 3 * 1024 * 1024) {
+          throw new Error('O arquivo deve ter até 3 MB nesta versão.');
+        }
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        let binary = '';
+        for (let i = 0; i < bytes.length; i += 1) binary += String.fromCharCode(bytes[i]!);
+        fileBase64 = btoa(binary);
+      }
 
       await apiFetch('/api/documents', {
         method: 'POST',
-        body: form,
+        body: JSON.stringify({
+          category,
+          title,
+          description,
+          patientId: patientId || null,
+          professionalId: professionalId || null,
+          releasedToFamily,
+          fileBase64,
+          fileName: file?.name ?? null,
+          mimeType: file?.type ?? null,
+        }),
       });
       setModalOpen(false);
       setTitle('');
@@ -84,7 +96,7 @@ export const DocumentsView: React.FC = () => {
   };
 
   const handleToggleRelease = async (doc: DocumentItem) => {
-    await apiFetch(`/api/documents/${doc.id}/release`, {
+    await apiFetch(`/api/documents?id=${encodeURIComponent(doc.id)}`, {
       method: 'PATCH',
       body: JSON.stringify({ releasedToFamily: !doc.released_to_family }),
     });
