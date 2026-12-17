@@ -116,10 +116,12 @@ export interface Shift {
   check_in_at: string | null;
   check_in_lat?: number | null;
   check_in_lng?: number | null;
+  check_in_address?: string | null;
   check_in_location_note?: string | null;
   check_out_at: string | null;
   check_out_lat?: number | null;
   check_out_lng?: number | null;
+  check_out_address?: string | null;
   check_out_location_note?: string | null;
   final_notes?: string | null;
   delay_minutes?: number;
