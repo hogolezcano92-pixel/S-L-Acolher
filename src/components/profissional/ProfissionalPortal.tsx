@@ -19,7 +19,6 @@ import {
   recordTypeLabel,
   shiftStatusLabel,
 } from '../../lib/api.ts';
-import { ProfileAvatar } from '../ProfileAvatar.tsx';
 import type {
   AuthProfile,
   CareRecord,
@@ -446,7 +445,7 @@ export const ProfissionalPortal: React.FC<ProfissionalPortalProps> = ({
             ) : (
               patients.map((p) => (
                 <div key={p.id} className="bg-white rounded-2xl border border-[#EFE4E9] p-5 space-y-2.5">
-                  <div className="flex items-center gap-3"><ProfileAvatar entityType="patient" entityId={p.id} name={p.full_name} photoUrl={p.photo_url} size="md" readOnly /><div className="text-base font-semibold text-[#39333A]">{p.full_name}</div></div>
+                  <div className="text-base font-semibold text-[#39333A]">{p.full_name}</div>
                   <div className="text-xs text-[#89818A]">
                     {p.address} {p.city_state ? `· ${p.city_state}` : ''}
                   </div>
