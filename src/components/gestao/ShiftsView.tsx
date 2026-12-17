@@ -23,6 +23,10 @@ export const ShiftsView: React.FC = () => {
   const [viewMode, setViewMode] = useState<'dia' | 'semana' | 'mes'>('semana');
   const [anchorDate, setAnchorDate] = useState<Date>(() => new Date());
   const [onlyUncovered, setOnlyUncovered] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [patientFilter, setPatientFilter] = useState('');
+  const [professionalFilter, setProfessionalFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('todos');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -188,9 +192,14 @@ export const ShiftsView: React.FC = () => {
     return shifts.filter((s) => {
       if (onlyUncovered && s.status !== 'descoberto' && s.professional_id) return false;
       const sStart = new Date(s.start_at).getTime();
-      return sStart >= shiftRange.start.getTime() && sStart < shiftRange.end.getTime();
+      const inRange = sStart >= shiftRange.start.getTime() && sStart < shiftRange.end.getTime();
+      const matchesSearch = !searchTerm || [s.patient_name, s.professional_name, s.replacement_name].some((value) => (value || '').toLowerCase().includes(searchTerm.toLowerCase()));
+      const matchesPatient = !patientFilter || s.patient_id === patientFilter;
+      const matchesProfessional = !professionalFilter || s.professional_id === professionalFilter || s.replacement_professional_id === professionalFilter;
+      const matchesStatus = statusFilter === 'todos' || s.status === statusFilter;
+      return inRange && matchesSearch && matchesPatient && matchesProfessional && matchesStatus;
     });
-  }, [shifts, shiftRange, onlyUncovered]);
+  }, [shifts, shiftRange, onlyUncovered, searchTerm, patientFilter, professionalFilter, statusFilter]);
 
   const uncoveredCount = shifts.filter(
     (s) => s.status === 'descoberto' || (!s.professional_id && s.status !== 'cancelado'),
@@ -239,6 +248,12 @@ export const ShiftsView: React.FC = () => {
         </div>
       )}
 
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="rounded-2xl border border-[#EFE4E9] bg-white p-4"><p className="text-xs text-[#89818A]">Plantões no período</p><p className="mt-1 text-2xl font-semibold text-[#39333A] tabular-nums">{visibleShifts.length}</p></div>
+        <div className="rounded-2xl border border-[#EFE4E9] bg-white p-4"><p className="text-xs text-[#89818A]">Sem cobertura</p><p className="mt-1 text-2xl font-semibold text-[#8C2D41] tabular-nums">{visibleShifts.filter((s) => s.status === 'descoberto' || (!s.professional_id && s.status !== 'cancelado')).length}</p></div>
+        <div className="rounded-2xl border border-[#EFE4E9] bg-white p-4"><p className="text-xs text-[#89818A]">Em andamento</p><p className="mt-1 text-2xl font-semibold text-[#1F5B3F] tabular-nums">{visibleShifts.filter((s) => s.status === 'em_andamento').length}</p></div>
+        <div className="rounded-2xl border border-[#EFE4E9] bg-white p-4"><p className="text-xs text-[#89818A]">Concluídos</p><p className="mt-1 text-2xl font-semibold text-[#39333A] tabular-nums">{visibleShifts.filter((s) => s.status === 'concluido').length}</p></div>
+      </div>
       {/* Calendar Controls */}
       <div className="bg-white rounded-2xl border border-[#EFE4E9] p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-2">
@@ -302,8 +317,20 @@ export const ShiftsView: React.FC = () => {
         </div>
       </div>
 
+      <div className="rounded-2xl border border-[#EFE4E9] bg-white p-4 space-y-3">
+        <div><h2 className="text-sm font-semibold text-[#39333A]">Localizar plantões</h2><p className="text-xs text-[#89818A] mt-0.5">Filtre por paciente, profissional ou situação.</p></div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+          <input value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Buscar paciente ou profissional..." className="w-full rounded-xl border border-[#EFE4E9] px-3 py-2.5 text-sm focus:border-[#D98BA7] focus:outline-none" />
+          <select value={patientFilter} onChange={(e) => setPatientFilter(e.target.value)} className="w-full rounded-xl border border-[#EFE4E9] px-3 py-2.5 text-sm"><option value="">Todos os pacientes</option>{patients.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}</select>
+          <select value={professionalFilter} onChange={(e) => setProfessionalFilter(e.target.value)} className="w-full rounded-xl border border-[#EFE4E9] px-3 py-2.5 text-sm"><option value="">Todos os profissionais</option>{professionals.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}</select>
+          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="w-full rounded-xl border border-[#EFE4E9] px-3 py-2.5 text-sm">
+            <option value="todos">Todas as situações</option><option value="agendado">Agendado</option><option value="em_andamento">Em andamento</option><option value="concluido">Concluído</option><option value="descoberto">Sem cobertura</option><option value="substituido">Substituído</option><option value="falta">Falta</option><option value="cancelado">Cancelado</option>
+          </select>
+        </div>
+        {(searchTerm || patientFilter || professionalFilter || statusFilter !== 'todos') && <button type="button" onClick={() => { setSearchTerm(''); setPatientFilter(''); setProfessionalFilter(''); setStatusFilter('todos'); }} className="text-xs font-medium text-[#A64D78] hover:underline">Limpar filtros</button>}
+      </div>
       {/* Shifts Table */}
-      <div className="bg-white rounded-2xl border border-[#EFE4E9] overflow-hidden">
+      <div className="bg-white rounded-2xl border border-[#EFE4E9] overflow-hidden">\n        <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-[#EFE4E9]"><div><h2 className="text-sm font-semibold text-[#39333A]">Programação de plantões</h2><p className="text-xs text-[#89818A] mt-0.5">{visibleShifts.length} registro(s) exibido(s)</p></div></div>
         {visibleShifts.length === 0 ? (
           <div className="p-10 text-center">
             <p className="text-sm font-medium text-[#39333A]">
