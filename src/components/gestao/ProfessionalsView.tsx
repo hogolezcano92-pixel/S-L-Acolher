@@ -80,7 +80,7 @@ export const ProfessionalsView: React.FC = () => {
     setError(null);
     try {
       if (editing) {
-        await apiFetch(`/api/professionals/${editing.id}`, {
+        await apiFetch(`/api/professionals?id=${encodeURIComponent(editing.id)}`, {
           method: 'PUT',
           body: JSON.stringify({
             fullName,

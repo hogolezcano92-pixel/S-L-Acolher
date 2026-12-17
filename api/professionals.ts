@@ -35,6 +35,7 @@ export default async function handler(
     method?: string;
     body?: unknown;
     headers: { authorization?: string };
+    query?: { id?: string | string[] };
   },
   response: ApiResponse,
 ): Promise<void> {
@@ -79,6 +80,64 @@ export default async function handler(
         professionals,
         assignments: normalizedAssignments,
       });
+      return;
+    }
+
+
+    if (request.method === "PUT") {
+      if (profile.role !== "gestao") {
+        response.status(403).json({ error: "Apenas a Gestão pode editar profissionais." });
+        return;
+      }
+      const rawId = request.query?.id;
+      const id = Array.isArray(rawId) ? rawId[0] : rawId;
+      if (!id) {
+        response.status(400).json({ error: "Identificador do profissional ausente." });
+        return;
+      }
+      const existing = await adminRest<Array<{ id: string; profile_id: string }>>(
+        `professionals?select=id,profile_id&id=eq.${encodeURIComponent(id)}&limit=1`,
+      );
+      if (!existing[0]) {
+        response.status(404).json({ error: "Profissional não encontrado." });
+        return;
+      }
+      const body = (request.body ?? {}) as Record<string, unknown>;
+      const fullName = clean(body.fullName);
+      const category = body.category === "tecnico_enfermagem"
+        ? "tecnico_enfermagem"
+        : body.category === "cuidador" ? "cuidador" : null;
+      if (!fullName || !category) {
+        response.status(400).json({ error: "Nome e categoria profissional válidos são obrigatórios." });
+        return;
+      }
+      const phone = clean(body.phone);
+      const status = body.status === "inativo" ? "inativo" : "ativo";
+      const now = new Date().toISOString();
+      await adminRest(`professionals?id=eq.${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({
+          full_name: fullName,
+          category,
+          registration_number: clean(body.registrationNumber),
+          phone,
+          specialties: clean(body.specialties),
+          availability: clean(body.availability),
+          status,
+          updated_at: now,
+        }),
+      });
+      await adminRest(`profiles?id=eq.${encodeURIComponent(existing[0].profile_id)}`, {
+        method: "PATCH",
+        headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({ full_name: fullName, phone, status, updated_at: now }),
+      });
+      const rows = await adminRest<Array<Record<string, unknown>>>(
+        `professionals?select=*&id=eq.${encodeURIComponent(id)}&limit=1`,
+      );
+      await writeAudit(profile, "PROFESSIONAL_UPDATED", id, `${fullName} · ${status}`);
+      response.status(200).json({ professional: rows[0] });
       return;
     }
 
