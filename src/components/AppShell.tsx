@@ -69,7 +69,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               <HeartHandshake className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <div className="font-display text-base font-bold tracking-tight text-[#39333A] truncate">
+              <div className="font-display text-base font-bold tracking-tight text-[#A64D78] truncate">
                 S&amp;L ACOLHER
               </div>
               <div className="text-[11px] text-[#89818A] truncate">{roleLabel}</div>
@@ -133,7 +133,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                     <HeartHandshake className="w-4 h-4" />
                   </div>
                   <div>
-                    <div className="font-display text-sm font-bold text-[#39333A]">
+                    <div className="font-display text-sm font-bold text-[#A64D78]">
                       S&amp;L ACOLHER
                     </div>
                     <div className="text-[11px] text-[#89818A]">{roleLabel}</div>
