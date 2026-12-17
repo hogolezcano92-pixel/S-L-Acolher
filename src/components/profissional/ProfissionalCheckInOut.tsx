@@ -15,6 +15,8 @@ export const ProfissionalCheckInOut: React.FC<ProfissionalCheckInOutProps> = ({
   const [activeShift, setActiveShift] = useState<Shift | null>(null);
   const [mode, setMode] = useState<'in' | 'out' | null>(null);
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [address, setAddress] = useState('');
+  const [addressStatus, setAddressStatus] = useState('');
   const [locStatus, setLocStatus] = useState<string>('');
   const [locationNote, setLocationNote] = useState('');
   const [finalNotes, setFinalNotes] = useState('');
@@ -25,6 +27,17 @@ export const ProfissionalCheckInOut: React.FC<ProfissionalCheckInOutProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
+  const reverseGeocode = async (lat: number, lng: number): Promise<string> => {
+    const response = await fetch(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lng}&lang=pt`);
+    if (!response.ok) throw new Error('Não foi possível consultar o endereço.');
+    const data = await response.json();
+    const place = data?.features?.[0]?.properties;
+    if (!place) return '';
+    const street = [place.name, place.housenumber].filter(Boolean).join(', ');
+    const locality = [place.suburb, place.district, place.city, place.county, place.state, place.postcode].filter(Boolean);
+    return [...new Set([street, ...locality].filter(Boolean))].join(' — ');
+  };
+
   const requestPointLocation = () => {
     setError(null);
     if (!navigator.geolocation) {
@@ -34,10 +47,19 @@ export const ProfissionalCheckInOut: React.FC<ProfissionalCheckInOutProps> = ({
     setLocStatus('Obtendo localização pontual...');
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-        setLocStatus(
-          `Localização pontual capturada (${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)}).`,
-        );
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        setCoords({ lat, lng });
+        setLocStatus(`GPS capturado (${lat.toFixed(4)}, ${lng.toFixed(4)}).`);
+        setAddressStatus('Convertendo coordenadas em endereço...');
+        reverseGeocode(lat, lng).then((foundAddress) => {
+          if (foundAddress) {
+            setAddress(foundAddress);
+            setAddressStatus('Endereço identificado automaticamente. Você pode corrigi-lo se necessário.');
+          } else {
+            setAddressStatus('Não foi possível identificar o endereço. Informe-o manualmente.');
+          }
+        }).catch(() => setAddressStatus('Falha ao identificar o endereço. Você pode informá-lo manualmente.'));
       },
       () => {
         setCoords(null);
@@ -53,6 +75,8 @@ export const ProfissionalCheckInOut: React.FC<ProfissionalCheckInOutProps> = ({
     setActiveShift(s);
     setMode('in');
     setCoords(null);
+    setAddress('');
+    setAddressStatus('');
     setLocStatus('');
     setLocationNote('');
     setError(null);
@@ -76,8 +100,8 @@ export const ProfissionalCheckInOut: React.FC<ProfissionalCheckInOutProps> = ({
   const handleConfirmCheckIn = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeShift) return;
-    if (!coords && !locationNote.trim()) {
-      setError('Capture sua localização pontual ou informe o motivo de não disponibilidade.');
+    if (!coords && !address.trim() && !locationNote.trim()) {
+      setError('Capture o GPS, informe o endereço do local ou justifique a indisponibilidade da localização.');
       return;
     }
     setBusy(true);
@@ -91,6 +115,7 @@ export const ProfissionalCheckInOut: React.FC<ProfissionalCheckInOutProps> = ({
             shiftId: activeShift.id,
             lat: coords?.lat ?? null,
             lng: coords?.lng ?? null,
+            address: address.trim() || null,
             locationNote,
           }),
         },
@@ -120,6 +145,7 @@ export const ProfissionalCheckInOut: React.FC<ProfissionalCheckInOutProps> = ({
           shiftId: activeShift.id,
           lat: coords?.lat ?? null,
           lng: coords?.lng ?? null,
+          address: address.trim() || null,
           locationNote,
           finalNotes,
           handoverSummary,
@@ -205,13 +231,26 @@ export const ProfissionalCheckInOut: React.FC<ProfissionalCheckInOutProps> = ({
             )}
             <div>
               <label className="block text-xs font-medium text-[#39333A] mb-1">
-                {coords
+                Endereço do local (automático ou manual)
+              </label>
+              <input
+                type="text"
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                placeholder="Rua, número, bairro, cidade..."
+                className="w-full rounded-xl border border-[#EFE4E9] bg-white px-3.5 py-2.5 text-sm focus:border-[#D98BA7] focus:outline-none"
+              />
+              {addressStatus && <p className="mt-1 text-xs text-[#89818A]">{addressStatus}</p>}
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[#39333A] mb-1">
+                {coords || address.trim()
                   ? 'Observação adicional (opcional)'
                   : 'Justificativa caso não seja possível enviar localização *'}
               </label>
               <input
                 type="text"
-                required={!coords}
+                required={!coords && !address.trim()}
                 value={locationNote}
                 onChange={(e) => setLocationNote(e.target.value)}
                 placeholder="Ex.: Sinal de GPS indisponível no apartamento"
@@ -271,6 +310,19 @@ export const ProfissionalCheckInOut: React.FC<ProfissionalCheckInOutProps> = ({
             </button>
           </div>
           {locStatus && <div className="text-xs text-[#89818A]">{locStatus}</div>}
+          <div className="rounded-xl bg-[#FDF8FA] border border-[#EFE4E9] p-4 space-y-2">
+            <label className="block text-xs font-medium text-[#39333A]">
+              Endereço do local de saída (automático ou manual)
+            </label>
+            <input
+              type="text"
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              placeholder="Rua, número, bairro, cidade..."
+              className="w-full rounded-xl border border-[#EFE4E9] bg-white px-3.5 py-2.5 text-sm focus:border-[#D98BA7] focus:outline-none"
+            />
+            {addressStatus && <p className="text-xs text-[#89818A]">{addressStatus}</p>}
+          </div>
 
           <div>
             <label className="block text-xs font-medium text-[#39333A] mb-1">
