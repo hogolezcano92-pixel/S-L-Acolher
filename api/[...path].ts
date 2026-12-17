@@ -63,6 +63,112 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     if (!profile) return fail(res, 401, "Sessão não autenticada ou expirada.");
     const body = asBody(req.body);
 
+    // DEMO DATA — stored exclusively in Supabase
+    if (route === "/demo/seed" && method === "POST") {
+      if (profile.role !== "gestao") return fail(res, 403, "Apenas a Gestão pode carregar dados de demonstração.");
+      const demoPassword = typeof body.demoPassword === "string" ? body.demoPassword : "";
+      if (demoPassword.length < 8) return fail(res, 400, "Defina uma senha temporária de pelo menos 8 caracteres.");
+      const existingDemo = await rows("patients", "&is_demo=eq.true&limit=1");
+      if (existingDemo.length) return fail(res, 409, "Os dados de demonstração já estão carregados.");
+      const createdUsers: string[] = [];
+      const now = iso();
+      const today = new Date();
+      const day = (d: Date) => d.toISOString().slice(0, 10);
+      const startDay = new Date(today); startDay.setUTCHours(7, 0, 0, 0);
+      const endDay = new Date(today); endDay.setUTCHours(19, 0, 0, 0);
+      const nightEnd = new Date(today); nightEnd.setUTCDate(nightEnd.getUTCDate() + 1); nightEnd.setUTCHours(7, 0, 0, 0);
+      const id = () => crypto.randomUUID();
+      const prof1ProfileId = id(), prof2ProfileId = id(), familyProfileId = id();
+      const prof1Id = id(), prof2Id = id(), familyId = id(), patient1Id = id(), patient2Id = id();
+      const shift1Id = id(), shift2Id = id(), shift3Id = id();
+      try {
+        const demoUsers = [
+          { id: prof1ProfileId, email: "tecnica.demo@slacolher.com.br", fullName: "Camila Ferreira (Demo)", phone: "(11) 98811-2020", role: "profissional" as const },
+          { id: prof2ProfileId, email: "cuidador.demo@slacolher.com.br", fullName: "Rafael Oliveira (Demo)", phone: "(11) 98822-3030", role: "profissional" as const },
+          { id: familyProfileId, email: "familia.demo@slacolher.com.br", fullName: "Helena Almeida (Demo)", phone: "(11) 97744-5050", role: "familiar" as const },
+        ];
+        for (const user of demoUsers) {
+          const userId = await createAuthUser({ email: user.email, password: demoPassword, fullName: user.fullName, phone: user.phone, role: user.role });
+          createdUsers.push(userId);
+          await adminRest("profiles", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
+            id: userId, email: user.email, full_name: user.fullName, role: user.role, status: "ativo", phone: user.phone, is_demo: true, created_at: now, updated_at: now,
+          }) });
+        }
+        await adminRest("professionals", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify([
+          { id: prof1Id, profile_id: prof1ProfileId, full_name: "Camila Ferreira (Demo)", category: "tecnico_enfermagem", registration_number: "COREN-SP 482910", phone: "(11) 98811-2020", email: "tecnica.demo@slacolher.com.br", specialties: "Curativos, monitorização de sinais vitais e cuidados assistenciais", availability: "Diurno 12x36", status: "ativo", is_demo: true, created_at: now, updated_at: now },
+          { id: prof2Id, profile_id: prof2ProfileId, full_name: "Rafael Oliveira (Demo)", category: "cuidador", registration_number: "Certificado Cuidador 240h", phone: "(11) 98822-3030", email: "cuidador.demo@slacolher.com.br", specialties: "Apoio em AVDs, higiene, conforto e prevenção de quedas", availability: "Noturno 12x36", status: "ativo", is_demo: true, created_at: now, updated_at: now },
+        ]) });
+        await adminRest("family_members", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
+          id: familyId, profile_id: familyProfileId, full_name: "Helena Almeida (Demo)", relationship: "Filha responsável", phone: "(11) 97744-5050", email: "familia.demo@slacolher.com.br", status: "ativo", is_demo: true, created_at: now, updated_at: now,
+        }) });
+        await adminRest("patients", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify([
+          { id: patient1Id, full_name: "Dona Aurora Almeida (Demo)", birth_date: "1942-05-18", cpf_masked: "***.412.890-**", phone: "(11) 3042-1122", address: "Rua das Magnólias, 240, Apto 62 — Jardins", city_state: "São Paulo / SP", emergency_contact: "Helena Almeida", emergency_phone: "(11) 97744-5050", clinical_notes: "Hipertensão controlada e mobilidade reduzida com andador.", care_plan: "Aferição de pressão arterial, hidratação fracionada e prevenção de quedas.", status: "ativo", is_demo: true, created_at: now, updated_at: now },
+          { id: patient2Id, full_name: "Sr. Antônio Monteiro (Demo)", birth_date: "1938-11-04", cpf_masked: "***.908.331-**", phone: "(11) 3255-8899", address: "Alameda Lorena, 890, Casa 3 — Cerqueira César", city_state: "São Paulo / SP", emergency_contact: "Marcos Monteiro", emergency_phone: "(11) 96655-4411", clinical_notes: "Pós-operatório ortopédico em reabilitação.", care_plan: "Auxílio nas atividades diárias e prevenção de quedas.", status: "ativo", is_demo: true, created_at: now, updated_at: now },
+        ]) });
+        await adminRest("professional_patient_assignments", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify([
+          { id: id(), professional_id: prof1Id, patient_id: patient1Id, is_primary: true, active: true, is_demo: true, created_at: now, updated_at: now },
+          { id: id(), professional_id: prof2Id, patient_id: patient1Id, is_primary: false, active: true, is_demo: true, created_at: now, updated_at: now },
+          { id: id(), professional_id: prof1Id, patient_id: patient2Id, is_primary: true, active: true, is_demo: true, created_at: now, updated_at: now },
+        ]) });
+        await adminRest("patient_family_links", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
+          id: id(), patient_id: patient1Id, family_member_id: familyId, can_view_schedule: true, can_view_attendance: true, can_view_care_records: true, can_view_vital_signs: true, can_view_incidents: true, can_view_documents: true, is_demo: true, created_at: now, updated_at: now,
+        }) });
+        await adminRest("shifts", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify([
+          { id: shift1Id, patient_id: patient1Id, professional_id: prof1Id, shift_type: "12x36", start_at: startDay.toISOString(), end_at: endDay.toISOString(), status: "em_andamento", notes: "Plantão diurno de assistência integral.", is_demo: true, created_at: now, updated_at: now },
+          { id: shift2Id, patient_id: patient1Id, professional_id: prof2Id, shift_type: "12x36", start_at: endDay.toISOString(), end_at: nightEnd.toISOString(), status: "agendado", notes: "Plantão noturno — apoio e vigilância.", is_demo: true, created_at: now, updated_at: now },
+          { id: shift3Id, patient_id: patient2Id, professional_id: null, shift_type: "24h", start_at: startDay.toISOString(), end_at: nightEnd.toISOString(), status: "descoberto", notes: "Plantão aguardando designação.", is_demo: true, created_at: now, updated_at: now },
+        ]) });
+        await adminRest("shift_attendance", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
+          id: id(), shift_id: shift1Id, professional_id: prof1Id, patient_id: patient1Id, check_in_at: startDay.toISOString(), check_in_location_note: "Check-in confirmado no domicílio (demonstração)", delay_minutes: 0, is_demo: true, created_at: now, updated_at: now,
+        }) });
+        await adminRest("care_records", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
+          id: id(), patient_id: patient1Id, professional_id: prof1Id, shift_id: shift1Id, record_type: "evolucao", title: "Evolução matinal e aceitação alimentar", content: "Paciente despertou tranquila, orientada e colaborativa. Higiene matinal realizada sem intercorrências e boa aceitação do café da manhã.", feeding_status: "Boa aceitação (100%)", hydration_ml: 350, released_to_family: true, is_finalized: true, is_demo: true, created_at: now, updated_at: now,
+        }) });
+        await adminRest("vital_signs", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
+          id: id(), patient_id: patient1Id, professional_id: prof1Id, shift_id: shift1Id, blood_pressure: "120/80", heart_rate: 74, temperature: 36.5, oxygen_saturation: 97, respiratory_rate: 17, capillary_glucose: 104, notes: "Parâmetros estáveis em repouso.", released_to_family: true, is_finalized: true, is_demo: true, created_at: now, updated_at: now,
+        }) });
+        await adminRest("incidents", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
+          id: id(), patient_id: patient1Id, professional_id: prof1Id, shift_id: shift1Id, severity: "baixa", title: "Atenção preventiva durante mobilização", description: "Registro demonstrativo de orientação preventiva para reduzir risco de queda.", action_taken: "Ambiente organizado e supervisão mantida.", status: "resolvida", released_to_family: true, is_finalized: true, is_demo: true, created_at: now, updated_at: now,
+        }) });
+        await adminRest("handovers", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
+          id: id(), shift_id: shift1Id, patient_id: patient1Id, from_professional_id: prof1Id, to_professional_id: prof2Id, summary: "Paciente estável durante o turno, aceitou alimentação e manteve sinais vitais dentro dos parâmetros registrados.", pending_tasks: "Manter hidratação fracionada e supervisão na deambulação.", medication_alerts: null, is_finalized: true, is_demo: true, created_at: now, updated_at: now,
+        }) });
+        await audit(profile, "DEMO_SEEDED", "system", "demo", "Dados demonstrativos criados no Supabase.");
+        return res.status(201).json({ accounts: [
+          { roleLabel: "Profissional — Técnico(a) de Enfermagem", email: "tecnica.demo@slacolher.com.br" },
+          { roleLabel: "Profissional — Cuidador(a)", email: "cuidador.demo@slacolher.com.br" },
+          { roleLabel: "Familiar", email: "familia.demo@slacolher.com.br" },
+        ] });
+      } catch (error) {
+        const tables = ["handovers", "incidents", "vital_signs", "care_records", "shift_attendance", "shifts", "professional_patient_assignments", "patient_family_links", "family_members", "professionals", "patients", "profiles"];
+        for (const table of tables) await adminRest(`${table}?is_demo=eq.true`, { method: "DELETE", headers: { Prefer: "return=minimal" } }).catch(() => undefined);
+        const cfg = supabaseConfig();
+        for (const userId of createdUsers) await fetch(`${cfg.url}/auth/v1/admin/users/${userId}`, { method: "DELETE", headers: { apikey: cfg.serviceKey, Authorization: `Bearer ${cfg.serviceKey}` } }).catch(() => undefined);
+        throw error;
+      }
+    }
+    if (route === "/demo/clear" && method === "POST") {
+      if (profile.role !== "gestao") return fail(res, 403, "Apenas a Gestão pode remover dados de demonstração.");
+      const demoProfiles = await rows("profiles", "&is_demo=eq.true");
+      const documents = await rows("documents", "&is_demo=eq.true");
+      const cfg = supabaseConfig();
+      for (const doc of documents) {
+        if (doc.storage_path) await fetch(`${cfg.url}/storage/v1/object/sl-acolher-documents/${String(doc.storage_path).split("/").map(encodeURIComponent).join("/")}`, {
+          method: "DELETE", headers: { apikey: cfg.serviceKey, Authorization: `Bearer ${cfg.serviceKey}` },
+        }).catch(() => undefined);
+      }
+      for (const table of ["notifications", "documents", "handovers", "incidents", "vital_signs", "care_records", "shift_attendance", "shifts", "professional_patient_assignments", "patient_family_links", "family_members", "professionals", "patients", "profiles"]) {
+        await adminRest(`${table}?is_demo=eq.true`, { method: "DELETE", headers: { Prefer: "return=minimal" } });
+      }
+      for (const demoProfile of demoProfiles) {
+        await fetch(`${cfg.url}/auth/v1/admin/users/${demoProfile.id}`, {
+          method: "DELETE", headers: { apikey: cfg.serviceKey, Authorization: `Bearer ${cfg.serviceKey}` },
+        });
+      }
+      await audit(profile, "DEMO_CLEARED", "system", "demo", "Registros de demonstração removidos sem alterar dados reais.");
+      return res.status(200).json({ message: "Dados de demonstração removidos com segurança." });
+    }
+
     // PROFESSIONAL / PATIENT ASSIGNMENTS
     if (route === "/assignments" && method === "POST") {
       if (profile.role !== "gestao") return fail(res, 403, "Apenas a Gestão pode vincular profissionais a pacientes.");
