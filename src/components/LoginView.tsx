@@ -181,19 +181,19 @@ export const LoginView: React.FC<LoginViewProps> = ({ onAuthenticated }) => {
       role: 'gestao',
       title: 'Gestão operacional',
       desc: 'Coordenação, escalas, equipe e relatórios',
-      icon: <Building2 className="w-4 h-4" />,
+      icon: <Building2 className="w-5 h-5" />,
     },
     {
       role: 'profissional',
       title: 'Profissional',
       desc: 'Check-in, diário de cuidados e sinais vitais',
-      icon: <Stethoscope className="w-4 h-4" />,
+      icon: <Stethoscope className="w-5 h-5" />,
     },
     {
       role: 'familiar',
       title: 'Familiar',
       desc: 'Acompanhamento seguro e transparente',
-      icon: <Users className="w-4 h-4" />,
+      icon: <Users className="w-5 h-5" />,
     },
   ];
 
@@ -350,7 +350,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onAuthenticated }) => {
                             <div className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors ${
                               active ? 'bg-[#D98BA7] text-white' : 'bg-[#F9EEF2] text-[#C77D99] group-hover:bg-[#F4E0E8]'
                             }`}>
-                              {React.cloneElement(item.icon as React.ReactElement, { className: 'w-5 h-5' })}
+                              {item.icon}
                             </div>
                             <span className={`mt-1 w-4 h-4 rounded-full border flex items-center justify-center ${
                               active ? 'border-[#C87493] bg-[#C87493]' : 'border-[#E7DCE1] bg-white'
