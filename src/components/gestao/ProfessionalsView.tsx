@@ -200,7 +200,8 @@ export const ProfessionalsView: React.FC = () => {
                   className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-[#FDF8FA]/60"
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 text-base font-semibold text-[#39333A]">
+                    <div className="flex items-center gap-3 text-base font-semibold text-[#39333A]">
+                      <ProfileAvatar entityType="professional" entityId={pr.id} name={pr.full_name} photoUrl={pr.photo_url} onUploaded={(url) => setProfessionals((items) => items.map((item) => item.id === pr.id ? { ...item, photo_url: url } : item))} />
                       <span>{pr.full_name}</span>
                       {pr.is_demo === 1 && (
                         <span className="text-[11px] font-normal text-[#89818A]">· Demo</span>
