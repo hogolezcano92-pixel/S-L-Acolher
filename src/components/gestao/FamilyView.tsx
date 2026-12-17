@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link2, Plus, ShieldAlert, ShieldCheck, X } from 'lucide-react';
 import { apiFetch } from '../../lib/api.ts';
+import { ProfileAvatar } from '../ProfileAvatar.tsx';
 import type { FamilyMember, Patient, PatientFamilyLink } from '../../types.ts';
 
 export const FamilyView: React.FC = () => {
@@ -206,7 +207,8 @@ export const FamilyView: React.FC = () => {
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <div className="flex items-center gap-2 text-base font-semibold text-[#39333A]">
+                    <div className="flex items-center gap-3 text-base font-semibold text-[#39333A]">
+                      <ProfileAvatar entityType="family" entityId={fm.id} name={fm.full_name} photoUrl={fm.photo_url} onUploaded={(url) => setFamilyMembers((items) => items.map((item) => item.id === fm.id ? { ...item, photo_url: url } : item))} />
                       <span>{fm.full_name}</span>
                       {fm.is_demo === 1 && (
                         <span className="text-[11px] font-normal text-[#89818A]">· Demo</span>
