@@ -143,6 +143,21 @@ export async function createAuthUser(input: {
   if (!response.ok || !data.id) {
     throw new Error(data.msg || data.message || "Não foi possível criar a conta.");
   }
+
+  // O trigger de auth.users pode executar antes de app_metadata.role estar
+  // disponível. O servidor confirma o papel no perfil público após criar a conta.
+  const profiles = await adminRest<Array<{ id: string; role: UserRole }>>(
+    `profiles?id=eq.${encodeURIComponent(data.id)}&select=id,role`,
+    {
+      method: "PATCH",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({ role: input.role, updated_at: new Date().toISOString() }),
+    },
+  );
+  if (!profiles[0] || profiles[0].role !== input.role) {
+    throw new Error("A conta foi criada, mas o perfil não recebeu o tipo de acesso correto. A Gestão deve verificar o cadastro antes do primeiro login.");
+  }
+
   return data.id;
 }
 
