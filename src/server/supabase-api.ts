@@ -101,14 +101,15 @@ export async function signInWithPassword(email: string, password: string) {
   });
   const data = await response.json() as {
     access_token?: string;
+    refresh_token?: string;
     user?: { id?: string };
     msg?: string;
     message?: string;
   };
-  if (!response.ok || !data.access_token || !data.user?.id) {
+  if (!response.ok || !data.access_token || !data.refresh_token || !data.user?.id) {
     throw new Error("E-mail ou senha incorretos.");
   }
-  return { token: data.access_token, userId: data.user.id };
+  return { token: data.access_token, refreshToken: data.refresh_token, userId: data.user.id };
 }
 
 export async function createAuthUser(input: {
