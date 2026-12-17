@@ -110,13 +110,26 @@ export const AttendanceMonitorView: React.FC = () => {
                     <span>Entrada real: {formatDateTimeBr(s.check_in_at)}</span>
                     <span>Saída real: {formatDateTimeBr(s.check_out_at)}</span>
                   </div>
-                  {(s.check_in_location_note || s.check_out_location_note) && (
-                    <div className="text-xs text-[#89818A] flex items-center gap-1.5 pt-0.5">
-                      <MapPin className="w-3.5 h-3.5 text-[#D98BA7] shrink-0" />
+                  {(s.check_in_address || s.check_in_location_note || s.check_in_lat != null) && (
+                    <div className="text-xs text-[#89818A] flex items-start gap-1.5 pt-0.5">
+                      <MapPin className="w-3.5 h-3.5 text-[#D98BA7] shrink-0 mt-0.5" />
                       <span>
-                        {s.check_in_location_note}
-                        {s.check_in_lat && s.check_in_lng
-                          ? ` (${s.check_in_lat.toFixed(4)}, ${s.check_in_lng.toFixed(4)})`
+                        <strong className="text-[#39333A]">Endereço de entrada:</strong>{' '}
+                        {s.check_in_address || s.check_in_location_note || 'Endereço não informado'}
+                        {s.check_in_lat != null && s.check_in_lng != null
+                          ? ` · GPS: ${s.check_in_lat.toFixed(5)}, ${s.check_in_lng.toFixed(5)}`
+                          : ''}
+                      </span>
+                    </div>
+                  )}
+                  {(s.check_out_address || s.check_out_location_note || s.check_out_lat != null) && (
+                    <div className="text-xs text-[#89818A] flex items-start gap-1.5 pt-0.5">
+                      <MapPin className="w-3.5 h-3.5 text-[#89818A] shrink-0 mt-0.5" />
+                      <span>
+                        <strong className="text-[#39333A]">Endereço de saída:</strong>{' '}
+                        {s.check_out_address || s.check_out_location_note || 'Endereço não informado'}
+                        {s.check_out_lat != null && s.check_out_lng != null
+                          ? ` · GPS: ${s.check_out_lat.toFixed(5)}, ${s.check_out_lng.toFixed(5)}`
                           : ''}
                       </span>
                     </div>
