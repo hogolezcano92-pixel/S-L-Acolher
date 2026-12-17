@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { formatDateTimeBr } from '../lib/api.ts';
 import { BrandMark } from './BrandMark.tsx';
+import { ProfileAvatar } from './ProfileAvatar.tsx';
 import type { AuthProfile, NotificationItem } from '../types.ts';
 
 export interface NavItem {
@@ -208,6 +209,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
+            <ProfileAvatar entityType="profile" entityId={profile.id} name={profile.fullName} photoUrl={profile.photoUrl} size="sm" />
             {/* Notifications Popover Trigger */}
             <div className="relative">
               <button
