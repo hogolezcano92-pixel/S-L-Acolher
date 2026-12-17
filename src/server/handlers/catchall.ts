@@ -263,7 +263,11 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         rows("patients", ""),
       ]);
       const pMap = new Map(patients.map(x => [x.id, x.full_name]));
-      return res.status(200).json({ familyMembers, links: links.map(x => ({ ...x, patient_name: pMap.get(x.patient_id) ?? null })) });
+      const profileIds = familyMembers.map(x => String(x.profile_id)).filter(Boolean);
+      const profileRows = profileIds.length ? await rows("profiles", `&id=in.(${profileIds.map(enc).join(",")})`) : [];
+      const photoMap = new Map(await Promise.all(profileRows.map(async x => [x.id, x.photo_path ? await createPhotoSignedUrl(String(x.photo_path)) : null] as const)));
+      const enrichedFamily = familyMembers.map(x => ({ ...x, photo_url: photoMap.get(String(x.profile_id)) ?? null }));
+      return res.status(200).json({ familyMembers: enrichedFamily, links: links.map(x => ({ ...x, patient_name: pMap.get(x.patient_id) ?? null })) });
     }
     if (route === "/family-members" && method === "POST") {
       if (profile.role !== "gestao") return fail(res, 403, "Apenas a Gestão pode cadastrar familiares.");
