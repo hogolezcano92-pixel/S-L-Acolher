@@ -8,6 +8,7 @@ import {
   X,
 } from 'lucide-react';
 import { apiFetch, formatDateBr, formatDateTimeBr } from '../../lib/api.ts';
+import { ProfileAvatar } from '../ProfileAvatar.tsx';
 import type { CareRecord, DocumentItem, Patient, Professional, ProfessionalAssignment } from '../../types.ts';
 
 export const PatientsView: React.FC = () => {
@@ -280,7 +281,8 @@ export const PatientsView: React.FC = () => {
                       onClick={() => openDetail(p)}
                       className="text-left flex-1 min-w-0 cursor-pointer"
                     >
-                      <div className="flex items-center gap-2 text-base font-semibold text-[#39333A]">
+                      <div className="flex items-center gap-3 text-base font-semibold text-[#39333A]">
+                        <ProfileAvatar entityType="patient" entityId={p.id} name={p.full_name} photoUrl={p.photo_url} size="md" onUploaded={(url) => setPatients((items) => items.map((item) => item.id === p.id ? { ...item, photo_url: url } : item))} />
                         <span className="truncate">{p.full_name}</span>
                         {p.is_demo === 1 && (
                           <span className="text-[11px] font-normal text-[#89818A]">· Demo</span>
