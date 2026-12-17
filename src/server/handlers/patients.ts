@@ -1,6 +1,7 @@
 import {
   adminRest,
   getAuthenticatedProfile,
+  createPhotoSignedUrl,
 } from "../supabase-api.ts";
 import { randomUUID } from "node:crypto";
 
@@ -66,7 +67,7 @@ export default async function handler(
         const patients = await adminRest<Patient[]>(
           "patients?select=*&order=status.asc,full_name.asc",
         );
-        response.status(200).json({ patients });
+        response.status(200).json({ patients: await Promise.all(patients.map(async (patient) => ({ ...patient, photo_url: patient.photo_path ? await createPhotoSignedUrl(String(patient.photo_path)) : null }))) });
         return;
       }
 
@@ -87,10 +88,10 @@ export default async function handler(
         const ids = [...new Set([...assignments, ...shifts].map((row) => row.patient_id))];
         const patients = ids.length
           ? await adminRest<Patient[]>(
-              `patients?select=id,full_name,birth_date,cpf_masked,phone,address,city_state,emergency_contact,emergency_phone,clinical_notes,care_plan,status,is_demo,created_at,updated_at&id=${inFilter(ids)}&order=full_name.asc`,
+              `patients?select=id,full_name,birth_date,cpf_masked,phone,address,city_state,emergency_contact,emergency_phone,clinical_notes,care_plan,status,is_demo,photo_path,created_at,updated_at&id=${inFilter(ids)}&order=full_name.asc`,
             )
           : [];
-        response.status(200).json({ patients });
+        response.status(200).json({ patients: await Promise.all(patients.map(async (patient) => ({ ...patient, photo_url: patient.photo_path ? await createPhotoSignedUrl(String(patient.photo_path)) : null }))) });
         return;
       }
 
@@ -100,15 +101,16 @@ export default async function handler(
       const ids = links.map((link) => link.patient_id);
       const patients = ids.length
         ? await adminRest<Patient[]>(
-            `patients?select=id,full_name,birth_date,phone,city_state,status,is_demo&id=${inFilter(ids)}&order=full_name.asc`,
+            `patients?select=id,full_name,birth_date,phone,city_state,status,is_demo,photo_path&id=${inFilter(ids)}&order=full_name.asc`,
           )
         : [];
       const linkMap = new Map(links.map((link) => [link.patient_id, link]));
       response.status(200).json({
-        patients: patients.map((patient) => ({
+        patients: await Promise.all(patients.map(async (patient) => ({
           ...patient,
+          photo_url: patient.photo_path ? await createPhotoSignedUrl(String(patient.photo_path)) : null,
           ...linkMap.get(patient.id),
-        })),
+        }))),
       });
       return;
     }
