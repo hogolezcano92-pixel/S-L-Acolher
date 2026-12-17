@@ -73,33 +73,33 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       const createdUsers: string[] = [];
       const now = iso();
       const today = new Date();
-      const day = (d: Date) => d.toISOString().slice(0, 10);
       const startDay = new Date(today); startDay.setUTCHours(7, 0, 0, 0);
       const endDay = new Date(today); endDay.setUTCHours(19, 0, 0, 0);
       const nightEnd = new Date(today); nightEnd.setUTCDate(nightEnd.getUTCDate() + 1); nightEnd.setUTCHours(7, 0, 0, 0);
       const id = () => crypto.randomUUID();
-      const prof1ProfileId = id(), prof2ProfileId = id(), familyProfileId = id();
+      const profileIds: Record<string, string> = {};
       const prof1Id = id(), prof2Id = id(), familyId = id(), patient1Id = id(), patient2Id = id();
       const shift1Id = id(), shift2Id = id(), shift3Id = id();
       try {
         const demoUsers = [
-          { id: prof1ProfileId, email: "tecnica.demo@slacolher.com.br", fullName: "Camila Ferreira (Demo)", phone: "(11) 98811-2020", role: "profissional" as const },
-          { id: prof2ProfileId, email: "cuidador.demo@slacolher.com.br", fullName: "Rafael Oliveira (Demo)", phone: "(11) 98822-3030", role: "profissional" as const },
-          { id: familyProfileId, email: "familia.demo@slacolher.com.br", fullName: "Helena Almeida (Demo)", phone: "(11) 97744-5050", role: "familiar" as const },
+          { email: "tecnica.demo@slacolher.com.br", fullName: "Camila Ferreira (Demo)", phone: "(11) 98811-2020", role: "profissional" as const },
+          { email: "cuidador.demo@slacolher.com.br", fullName: "Rafael Oliveira (Demo)", phone: "(11) 98822-3030", role: "profissional" as const },
+          { email: "familia.demo@slacolher.com.br", fullName: "Helena Almeida (Demo)", phone: "(11) 97744-5050", role: "familiar" as const },
         ];
         for (const user of demoUsers) {
           const userId = await createAuthUser({ email: user.email, password: demoPassword, fullName: user.fullName, phone: user.phone, role: user.role });
           createdUsers.push(userId);
+          profileIds[user.email] = userId;
           await adminRest("profiles", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
             id: userId, email: user.email, full_name: user.fullName, role: user.role, status: "ativo", phone: user.phone, is_demo: true, created_at: now, updated_at: now,
           }) });
         }
         await adminRest("professionals", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify([
-          { id: prof1Id, profile_id: prof1ProfileId, full_name: "Camila Ferreira (Demo)", category: "tecnico_enfermagem", registration_number: "COREN-SP 482910", phone: "(11) 98811-2020", email: "tecnica.demo@slacolher.com.br", specialties: "Curativos, monitorização de sinais vitais e cuidados assistenciais", availability: "Diurno 12x36", status: "ativo", is_demo: true, created_at: now, updated_at: now },
-          { id: prof2Id, profile_id: prof2ProfileId, full_name: "Rafael Oliveira (Demo)", category: "cuidador", registration_number: "Certificado Cuidador 240h", phone: "(11) 98822-3030", email: "cuidador.demo@slacolher.com.br", specialties: "Apoio em AVDs, higiene, conforto e prevenção de quedas", availability: "Noturno 12x36", status: "ativo", is_demo: true, created_at: now, updated_at: now },
+          { id: prof1Id, profile_id: profileIds["tecnica.demo@slacolher.com.br"], full_name: "Camila Ferreira (Demo)", category: "tecnico_enfermagem", registration_number: "COREN-SP 482910", phone: "(11) 98811-2020", email: "tecnica.demo@slacolher.com.br", specialties: "Curativos, monitorização de sinais vitais e cuidados assistenciais", availability: "Diurno 12x36", status: "ativo", is_demo: true, created_at: now, updated_at: now },
+          { id: prof2Id, profile_id: profileIds["cuidador.demo@slacolher.com.br"], full_name: "Rafael Oliveira (Demo)", category: "cuidador", registration_number: "Certificado Cuidador 240h", phone: "(11) 98822-3030", email: "cuidador.demo@slacolher.com.br", specialties: "Apoio em AVDs, higiene, conforto e prevenção de quedas", availability: "Noturno 12x36", status: "ativo", is_demo: true, created_at: now, updated_at: now },
         ]) });
         await adminRest("family_members", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
-          id: familyId, profile_id: familyProfileId, full_name: "Helena Almeida (Demo)", relationship: "Filha responsável", phone: "(11) 97744-5050", email: "familia.demo@slacolher.com.br", status: "ativo", is_demo: true, created_at: now, updated_at: now,
+          id: familyId, profile_id: profileIds["familia.demo@slacolher.com.br"], full_name: "Helena Almeida (Demo)", relationship: "Filha responsável", phone: "(11) 97744-5050", email: "familia.demo@slacolher.com.br", status: "ativo", is_demo: true, created_at: now, updated_at: now,
         }) });
         await adminRest("patients", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify([
           { id: patient1Id, full_name: "Dona Aurora Almeida (Demo)", birth_date: "1942-05-18", cpf_masked: "***.412.890-**", phone: "(11) 3042-1122", address: "Rua das Magnólias, 240, Apto 62 — Jardins", city_state: "São Paulo / SP", emergency_contact: "Helena Almeida", emergency_phone: "(11) 97744-5050", clinical_notes: "Hipertensão controlada e mobilidade reduzida com andador.", care_plan: "Aferição de pressão arterial, hidratação fracionada e prevenção de quedas.", status: "ativo", is_demo: true, created_at: now, updated_at: now },
