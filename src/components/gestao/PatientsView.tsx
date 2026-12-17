@@ -8,7 +8,7 @@ import {
   X,
 } from 'lucide-react';
 import { apiFetch, formatDateBr, formatDateTimeBr } from '../../lib/api.ts';
-import { ProfileAvatar } from '../ProfileAvatar.tsx';
+import { ProfileAvatar, uploadProfilePhoto } from '../ProfileAvatar.tsx';
 import type { CareRecord, DocumentItem, Patient, Professional, ProfessionalAssignment } from '../../types.ts';
 
 export const PatientsView: React.FC = () => {
@@ -41,6 +41,7 @@ export const PatientsView: React.FC = () => {
   const [internalNotes, setInternalNotes] = useState('');
   const [status, setStatus] = useState<'ativo' | 'inativo'>('ativo');
   const [saving, setSaving] = useState(false);
+  const [pendingPhoto, setPendingPhoto] = useState<File | null>(null);
 
   const loadAll = async () => {
     setLoading(true);
@@ -83,6 +84,7 @@ export const PatientsView: React.FC = () => {
 
   const openCreate = () => {
     setEditing(null);
+    setPendingPhoto(null);
     setFullName('');
     setBirthDate('');
     setCpfMasked('');
@@ -100,6 +102,7 @@ export const PatientsView: React.FC = () => {
 
   const openEdit = (p: Patient) => {
     setEditing(p);
+    setPendingPhoto(null);
     setFullName(p.full_name);
     setBirthDate(p.birth_date || '');
     setCpfMasked(p.cpf_masked || '');
@@ -140,10 +143,11 @@ export const PatientsView: React.FC = () => {
           body: JSON.stringify(payload),
         });
       } else {
-        await apiFetch('/api/patients', {
+        const created = await apiFetch<{ patient: Patient }>('/api/patients', {
           method: 'POST',
           body: JSON.stringify(payload),
         });
+        if (pendingPhoto) await uploadProfilePhoto('patient', created.patient.id, pendingPhoto);
       }
       setModalOpen(false);
       await loadAll();
@@ -501,6 +505,10 @@ export const PatientsView: React.FC = () => {
               </button>
             </div>
             <form onSubmit={handleSave} className="space-y-4">
+              <div className="flex items-center gap-4 rounded-xl border border-[#EFE4E9] bg-[#FDF8FA] p-3">
+                <ProfileAvatar entityType="patient" entityId={editing?.id ?? ''} name={fullName || 'Paciente'} photoUrl={editing?.photo_url} size="lg" onFileSelected={setPendingPhoto} />
+                <div><div className="text-sm font-semibold text-[#39333A]">Foto de perfil</div><p className="text-xs text-[#89818A]">JPG, PNG ou WebP · até 3 MB. Você pode adicionar agora ou depois.</p></div>
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-medium text-[#39333A] mb-1">
