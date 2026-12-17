@@ -12,6 +12,7 @@ export interface AuthProfile {
   professionalCategory?: ProfessionalCategory | null;
   familyMemberId?: string | null;
   familyStatus?: 'ativo' | 'suspenso' | null;
+  photoUrl?: string | null;
 }
 
 export interface Patient {
@@ -29,6 +30,7 @@ export interface Patient {
   internal_management_notes?: string | null;
   status: 'ativo' | 'inativo';
   is_demo: number;
+  photo_url?: string | null;
   created_at: string;
   updated_at: string;
   // Present when queried as familiar
@@ -52,6 +54,7 @@ export interface Professional {
   availability: string | null;
   status: 'ativo' | 'inativo';
   is_demo: number;
+  photo_url?: string | null;
   created_at: string;
 }
 
@@ -73,6 +76,7 @@ export interface FamilyMember {
   email: string;
   status: 'ativo' | 'suspenso';
   is_demo: number;
+  photo_url?: string | null;
   created_at: string;
 }
 
