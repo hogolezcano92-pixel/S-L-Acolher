@@ -100,7 +100,7 @@ export default async function handler(
       const ids = links.map((link) => link.patient_id);
       const patients = ids.length
         ? await adminRest<Patient[]>(
-            `patients?select=id,full_name,birth_date,phone,address,city_state,emergency_contact,emergency_phone,care_plan,status,is_demo&id=${inFilter(ids)}&order=full_name.asc`,
+            `patients?select=id,full_name,birth_date,phone,city_state,status,is_demo&id=${inFilter(ids)}&order=full_name.asc`,
           )
         : [];
       const linkMap = new Map(links.map((link) => [link.patient_id, link]));
