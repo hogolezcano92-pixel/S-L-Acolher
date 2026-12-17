@@ -286,6 +286,170 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       return res.status(200).json({ checkOutAt: now });
     }
 
+
+    // CARE RECORDS
+    if (route === "/care-records" && method === "GET") {
+      const patientFilter = clean(req.query?.patientId);
+      let data = await rows("care_records", "&order=created_at.desc");
+      if (profile.role === "profissional") {
+        const allowed = new Set<string>();
+        const [assignments, assignedShifts] = await Promise.all([
+          rows("professional_patient_assignments", `&professional_id=eq.${enc(profile.professionalId!)}&active=eq.true`),
+          rows("shifts", `&or=(professional_id.eq.${enc(profile.professionalId!)},replacement_professional_id.eq.${enc(profile.professionalId!)})&status=neq.cancelado`),
+        ]);
+        assignments.forEach(x => allowed.add(x.patient_id));
+        assignedShifts.forEach(x => allowed.add(x.patient_id));
+        data = data.filter(x => allowed.has(x.patient_id));
+      } else if (profile.role === "familiar") {
+        const links = await rows("patient_family_links", `&family_member_id=eq.${enc(profile.familyMemberId!)}&can_view_care_records=eq.true`);
+        const allowed = new Set(links.map(x => x.patient_id));
+        data = data.filter(x => allowed.has(x.patient_id) && x.released_to_family);
+      }
+      if (patientFilter) data = data.filter(x => x.patient_id === patientFilter);
+      const [patients, pros] = await Promise.all([rows("patients",""), rows("professionals","")]);
+      const pMap = new Map(patients.map(x => [x.id,x.full_name]));
+      const prMap = new Map(pros.map(x => [x.id,x.full_name]));
+      return res.status(200).json({ records: data.map(x => ({ ...x, patient_name:pMap.get(x.patient_id) ?? null, professional_name:prMap.get(x.professional_id) ?? null, professional_category:pros.find(p=>p.id===x.professional_id)?.category ?? null })) });
+    }
+    if (route === "/care-records" && method === "POST") {
+      if (profile.role !== "profissional" || !profile.professionalId) return fail(res,403,"Somente profissionais podem registrar atendimentos.");
+      const patientId = clean(body.patientId), title = clean(body.title), textContent = clean(body.content);
+      if (!patientId || !title || !textContent) return fail(res,400,"Paciente, título e descrição são obrigatórios.");
+      if (!await professionalCanPatient(profile.professionalId,patientId)) return fail(res,403,"Você não está vinculado a este paciente.");
+      const isNursing = Boolean(body.isNursingProcedure) || body.recordType === "enfermagem";
+      if (isNursing && profile.professionalCategory === "cuidador") return fail(res,403,"Cuidadores não podem registrar procedimentos exclusivos da equipe de enfermagem.");
+      const valid = ["evolucao","alimentacao_hidratacao","eliminacoes","enfermagem","retificacao"];
+      const now = iso(), id = crypto.randomUUID();
+      const pat = (await rows("patients",`&id=eq.${enc(patientId)}&limit=1`))[0];
+      if (!pat) return fail(res,404,"Paciente não encontrado.");
+      const record = {
+        id, patient_id:patientId, professional_id:profile.professionalId, shift_id:clean(body.shiftId),
+        record_type:valid.includes(body.recordType) ? body.recordType : "evolucao",
+        title, content:textContent, feeding_status:clean(body.feedingStatus),
+        hydration_ml:typeof body.hydrationMl==="number" ? body.hydrationMl : null,
+        elimination_notes:clean(body.eliminationNotes), is_nursing_procedure:isNursing,
+        released_to_family:false, is_finalized:true, parent_record_id:clean(body.parentRecordId),
+        is_demo:false, created_at:now, updated_at:now,
+      };
+      await adminRest("care_records",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify(record)});
+      await audit(profile,body.parentRecordId?"CARE_RECORD_AMENDMENT":"CARE_RECORD_CREATED","care_records",id,title);
+      const managers = await rows("profiles","&role=eq.gestao&status=eq.ativo");
+      for (const manager of managers) await notify(manager.id,"gestao",patientId,"novo_registro","Novo registro de atendimento",`${profile.fullName} registrou "${title}" para ${pat.full_name}.`);
+      return res.status(201).json({ record });
+    }
+    const releaseCare = route.match(/^\/care-records\/([^/]+)\/release$/);
+    if (releaseCare && method === "PATCH") {
+      if (profile.role !== "gestao") return fail(res,403,"Apenas a Gestão pode liberar registros.");
+      const id=releaseCare[1]!, released=body.releasedToFamily===true;
+      await adminRest(`care_records?id=eq.${enc(id)}`,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({released_to_family:released,updated_at:iso()})});
+      await audit(profile,released?"CARE_RECORD_RELEASED":"CARE_RECORD_HIDDEN","care_records",id);
+      return res.status(200).json({releasedToFamily:released});
+    }
+
+    // VITAL SIGNS
+    if (route === "/vital-signs" && method === "GET") {
+      const patientFilter=clean(req.query?.patientId);
+      let data=await rows("vital_signs","&order=created_at.desc");
+      if(profile.role==="profissional"){
+        const [assignments,assignedShifts]=await Promise.all([
+          rows("professional_patient_assignments",`&professional_id=eq.${enc(profile.professionalId!)}&active=eq.true`),
+          rows("shifts",`&or=(professional_id.eq.${enc(profile.professionalId!)},replacement_professional_id.eq.${enc(profile.professionalId!)})&status=neq.cancelado`)
+        ]);
+        const allowed=new Set([...assignments,...assignedShifts].map(x=>x.patient_id));
+        data=data.filter(x=>allowed.has(x.patient_id));
+      } else if(profile.role==="familiar"){
+        const links=await rows("patient_family_links",`&family_member_id=eq.${enc(profile.familyMemberId!)}&can_view_vital_signs=eq.true`);
+        const allowed=new Set(links.map(x=>x.patient_id));
+        data=data.filter(x=>allowed.has(x.patient_id)&&x.released_to_family);
+      }
+      if(patientFilter)data=data.filter(x=>x.patient_id===patientFilter);
+      const [patients,pros]=await Promise.all([rows("patients",""),rows("professionals","")]);
+      return res.status(200).json({vitals:data.map(x=>({...x,patient_name:patients.find(p=>p.id===x.patient_id)?.full_name??null,professional_name:pros.find(p=>p.id===x.professional_id)?.full_name??null}))});
+    }
+    if(route==="/vital-signs"&&method==="POST"){
+      if(profile.role!=="profissional"||!profile.professionalId)return fail(res,403,"Somente profissionais podem registrar sinais vitais.");
+      const patientId=clean(body.patientId);
+      if(!patientId)return fail(res,400,"Selecione o paciente.");
+      if(!await professionalCanPatient(profile.professionalId,patientId))return fail(res,403,"Você não está vinculado a este paciente.");
+      const settings=await rows("system_settings","&key=eq.autoReleaseVitalsToFamily&limit=1");
+      const now=iso(),id=crypto.randomUUID();
+      const vital={id,patient_id:patientId,professional_id:profile.professionalId,shift_id:clean(body.shiftId),
+        blood_pressure:clean(body.bloodPressure),heart_rate:body.heartRate?Number(body.heartRate):null,
+        temperature:body.temperature?Number(body.temperature):null,oxygen_saturation:body.oxygenSaturation?Number(body.oxygenSaturation):null,
+        respiratory_rate:body.respiratoryRate?Number(body.respiratoryRate):null,capillary_glucose:body.capillaryGlucose?Number(body.capillaryGlucose):null,
+        notes:clean(body.notes),released_to_family:settings[0]?.value==="true",is_finalized:true,is_demo:false,created_at:now,updated_at:now};
+      await adminRest("vital_signs",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify(vital)});
+      await audit(profile,"VITAL_SIGNS_CREATED","vital_signs",id);
+      return res.status(201).json({vital});
+    }
+    const releaseVital=route.match(/^\/vital-signs\/([^/]+)\/release$/);
+    if(releaseVital&&method==="PATCH"){
+      if(profile.role!=="gestao")return fail(res,403,"Apenas a Gestão pode liberar sinais vitais.");
+      const id=releaseVital[1]!,released=body.releasedToFamily===true;
+      await adminRest(`vital_signs?id=eq.${enc(id)}`,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({released_to_family:released,updated_at:iso()})});
+      await audit(profile,released?"VITAL_SIGNS_RELEASED":"VITAL_SIGNS_HIDDEN","vital_signs",id);
+      return res.status(200).json({releasedToFamily:released});
+    }
+
+    // INCIDENTS
+    if(route==="/incidents"&&method==="GET"){
+      let data=await rows("incidents","&order=created_at.desc");
+      if(profile.role==="profissional"){
+        const [assignments,assignedShifts]=await Promise.all([
+          rows("professional_patient_assignments",`&professional_id=eq.${enc(profile.professionalId!)}&active=eq.true`),
+          rows("shifts",`&or=(professional_id.eq.${enc(profile.professionalId!)},replacement_professional_id.eq.${enc(profile.professionalId!)})&status=neq.cancelado`)
+        ]);
+        const allowed=new Set([...assignments,...assignedShifts].map(x=>x.patient_id));data=data.filter(x=>allowed.has(x.patient_id));
+      }else if(profile.role==="familiar"){
+        const links=await rows("patient_family_links",`&family_member_id=eq.${enc(profile.familyMemberId!)}&can_view_incidents=eq.true`);
+        const allowed=new Set(links.map(x=>x.patient_id));data=data.filter(x=>allowed.has(x.patient_id)&&x.released_to_family);
+      }
+      const [patients,pros]=await Promise.all([rows("patients",""),rows("professionals","")]);
+      return res.status(200).json({incidents:data.map(x=>({...x,patient_name:patients.find(p=>p.id===x.patient_id)?.full_name??null,professional_name:pros.find(p=>p.id===x.professional_id)?.full_name??null}))});
+    }
+    if(route==="/incidents"&&method==="POST"){
+      if(!["gestao","profissional"].includes(profile.role))return fail(res,403,"Acesso não permitido.");
+      const patientId=clean(body.patientId),title=clean(body.title),description=clean(body.description);
+      if(!patientId||!title||!description)return fail(res,400,"Paciente, título e descrição são obrigatórios.");
+      if(profile.role==="profissional"&&(!profile.professionalId||!await professionalCanPatient(profile.professionalId,patientId)))return fail(res,403,"Acesso negado a este paciente.");
+      const now=iso(),id=crypto.randomUUID();
+      const incident={id,patient_id:patientId,professional_id:profile.professionalId??null,shift_id:clean(body.shiftId),
+        severity:clean(body.severity)??"media",title,description,action_taken:clean(body.actionTaken),status:"aberta",
+        released_to_family:false,is_finalized:true,is_demo:false,created_at:now,updated_at:now};
+      await adminRest("incidents",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify(incident)});
+      await audit(profile,"INCIDENT_CREATED","incidents",id,title);
+      const managers=await rows("profiles","&role=eq.gestao&status=eq.ativo");
+      for(const manager of managers)await notify(manager.id,"gestao",patientId,"nova_ocorrencia","Nova ocorrência registrada",title);
+      return res.status(201).json({incident});
+    }
+
+    // HANDOVERS
+    if(route==="/handovers"&&method==="GET"){
+      if(profile.role==="familiar")return fail(res,403,"Passagens de plantão são restritas à equipe.");
+      let data=await rows("handovers","&order=created_at.desc");
+      if(profile.role==="profissional"){
+        const [assignments,assignedShifts]=await Promise.all([
+          rows("professional_patient_assignments",`&professional_id=eq.${enc(profile.professionalId!)}&active=eq.true`),
+          rows("shifts",`&or=(professional_id.eq.${enc(profile.professionalId!)},replacement_professional_id.eq.${enc(profile.professionalId!)})&status=neq.cancelado`)
+        ]);
+        const allowed=new Set([...assignments,...assignedShifts].map(x=>x.patient_id));data=data.filter(x=>allowed.has(x.patient_id));
+      }
+      const [patients,pros]=await Promise.all([rows("patients",""),rows("professionals","")]);
+      return res.status(200).json({handovers:data.map(x=>({...x,patient_name:patients.find(p=>p.id===x.patient_id)?.full_name??null,from_professional_name:pros.find(p=>p.id===x.from_professional_id)?.full_name??null}))});
+    }
+    if(route==="/handovers"&&method==="POST"){
+      if(profile.role!=="profissional"||!profile.professionalId)return fail(res,403,"Somente profissionais podem registrar passagem de plantão.");
+      const shiftId=clean(body.shiftId),patientId=clean(body.patientId),summary=clean(body.summary);
+      if(!shiftId||!patientId||!summary)return fail(res,400,"Plantão, paciente e resumo são obrigatórios.");
+      if(!await professionalCanPatient(profile.professionalId,patientId))return fail(res,403,"Acesso negado a este paciente.");
+      const now=iso(),id=crypto.randomUUID();
+      const handover={id,shift_id:shiftId,patient_id:patientId,from_professional_id:profile.professionalId,to_professional_id:null,
+        summary,pending_tasks:clean(body.pendingTasks),medication_alerts:clean(body.medicationAlerts),is_finalized:true,is_demo:false,created_at:now,updated_at:now};
+      await adminRest("handovers",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify(handover)});
+      await audit(profile,"HANDOVER_CREATED","handovers",id);
+      return res.status(201).json({handover});
+    }
+
     // NOTIFICATIONS / SETTINGS / AUDIT
     if (route === "/notifications" && method === "GET") {
       const notifications = await rows("notifications", `&recipient_profile_id=eq.${enc(profile.id)}&order=created_at.desc&limit=40`);
