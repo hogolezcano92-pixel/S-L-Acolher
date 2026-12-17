@@ -50,6 +50,7 @@ export default async function handler(
 
     response.status(200).json({
       token: session.token,
+      refreshToken: session.refreshToken,
       profile,
       redirectedNotice,
     });
