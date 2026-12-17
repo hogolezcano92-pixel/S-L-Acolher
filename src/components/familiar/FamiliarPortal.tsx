@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   CalendarClock,
   FileText,
+  Download,
   HeartHandshake,
   Lock,
   Megaphone,
@@ -482,7 +483,11 @@ export const FamiliarPortal: React.FC<FamiliarPortalProps> = ({
               <span className="font-display text-sm font-semibold text-[#39333A]">
                 {previewTitle}
               </span>
-              <button
+              <div className="flex items-center gap-3">
+                <a href={previewUrl} download={previewTitle} className="inline-flex items-center gap-1.5 rounded-lg bg-[#FDF1F5] px-3 py-1.5 text-xs font-medium text-[#A64D78]">
+                  <Download className="h-3.5 w-3.5" /> Baixar arquivo
+                </a>
+                <button
                 type="button"
                 onClick={() => {
                   URL.revokeObjectURL(previewUrl);
