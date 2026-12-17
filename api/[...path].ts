@@ -378,8 +378,8 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       return res.status(200).json({releasedToFamily:released});
     }
 
-    const immutableCareRecord = route.match(/^\\/care-records\\/([^/]+)$/);
-    if (immutableCareRecord && (method === "PUT" || method === "DELETE")) {
+    const immutableCareRecordId = parts[0] === "care-records" && parts.length === 2 ? parts[1] : null;
+    if (immutableCareRecordId && (method === "PUT" || method === "DELETE")) {
       return fail(res, 403, "Registros de atendimento finalizados são imutáveis. Utilize uma retificação vinculada.");
     }
 
@@ -460,10 +460,10 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       return res.status(201).json({incident});
     }
 
-    const incidentMatch = route.match(/^\\/incidents\\/([^/]+)$/);
-    if (incidentMatch && method === "PATCH") {
+    const incidentId = parts[0] === "incidents" && parts.length === 2 ? parts[1] : null;
+    if (incidentId && method === "PATCH") {
       if (profile.role !== "gestao") return fail(res, 403, "Apenas a Gestão pode atualizar ocorrências.");
-      const id = incidentMatch[1]!;
+      const id = incidentId;
       const existing = (await rows("incidents", `&id=eq.${enc(id)}&limit=1`))[0];
       if (!existing) return fail(res, 404, "Ocorrência não encontrada.");
       const status = ["aberta", "em_analise", "resolvida"].includes(String(body.status)) ? String(body.status) : "aberta";
@@ -621,10 +621,10 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       await audit(profile,"DOCUMENT_UPLOADED","documents",id,title);
       return res.status(201).json({document});
     }
-    const documentRelease = route.match(/^\\/documents\\/([^/]+)\\/release$/);
-    if (documentRelease && method === "PATCH") {
+    const documentReleaseId = parts[0] === "documents" && parts.length === 3 && parts[2] === "release" ? parts[1] : null;
+    if (documentReleaseId && method === "PATCH") {
       if (profile.role !== "gestao") return fail(res, 403, "Apenas a Gestão pode liberar documentos.");
-      const id = documentRelease[1]!;
+      const id = documentReleaseId;
       const released = body.releasedToFamily === true;
       await adminRest(`documents?id=eq.${enc(id)}`, {
         method: "PATCH", headers: { Prefer: "return=minimal" },
