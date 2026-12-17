@@ -4,6 +4,7 @@ import {
   createAuthUser,
   getAuthenticatedProfile,
   type ApiProfile,
+  createPhotoSignedUrl,
 } from "../supabase-api.ts";
 
 type ApiResponse = {
@@ -55,7 +56,11 @@ export default async function handler(
         const professionals = await adminRest<Array<Record<string, unknown>>>(
           `professionals?select=*&id=eq.${encodeURIComponent(profile.professionalId)}&limit=1`,
         );
-        response.status(200).json({ professionals, assignments: [] });
+        const profileRows = await adminRest<Array<{id:string;photo_path:string|null}>>(
+          `profiles?select=id,photo_path&id=eq.${encodeURIComponent(profile.id)}&limit=1`,
+        );
+        const photoUrl = profileRows[0]?.photo_path ? await createPhotoSignedUrl(profileRows[0].photo_path) : null;
+        response.status(200).json({ professionals: await Promise.all(professionals.map(async (item) => ({ ...item, photo_url: photoUrl }))), assignments: [] });
         return;
       }
       if (profile.role !== "gestao") {
@@ -71,13 +76,17 @@ export default async function handler(
           "professional_patient_assignments?select=*,patients(full_name)&active=eq.true",
         ),
       ]);
+      const profileIds = professionals.map((item) => String(item.profile_id));
+      const profileRows = profileIds.length ? await adminRest<Array<{id:string;photo_path:string|null}>>(`profiles?select=id,photo_path&id=in.(${profileIds.join(",")})`) : [];
+      const photoMap = new Map(await Promise.all(profileRows.map(async (item) => [item.id, item.photo_path ? await createPhotoSignedUrl(item.photo_path) : null] as const)));
+      const normalizedProfessionals = professionals.map((item) => ({ ...item, photo_url: photoMap.get(String(item.profile_id)) ?? null }));
       const normalizedAssignments = assignments.map((item) => {
         const patient = item.patients as { full_name?: string } | null;
         const { patients: _patients, ...assignment } = item;
         return { ...assignment, patient_name: patient?.full_name ?? null };
       });
       response.status(200).json({
-        professionals,
+        professionals: normalizedProfessionals,
         assignments: normalizedAssignments,
       });
       return;
