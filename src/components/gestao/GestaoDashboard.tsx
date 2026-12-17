@@ -56,7 +56,7 @@ export const GestaoDashboard: React.FC<GestaoDashboardProps> = ({ onNavigate }) 
   if (loading && !data) {
     return (
       <div className="space-y-6">
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
           {Array.from({ length: 8 }).map((_, i) => (
             <div key={i} className="h-28 rounded-2xl bg-white border border-[#EFE4E9] animate-pulse" />
           ))}
@@ -186,13 +186,13 @@ export const GestaoDashboard: React.FC<GestaoDashboardProps> = ({ onNavigate }) 
               key={card.label}
               type="button"
               onClick={() => onNavigate(card.tab)}
-              className={`group text-left rounded-[20px] border p-5 sm:p-5.5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_28px_rgba(80,45,60,0.08)] hover:border-[#E7C6D3] cursor-pointer ${surface} shadow-[0_2px_10px_rgba(80,45,60,0.035)]`}
+              className={`group min-w-0 text-left rounded-[20px] border p-4 sm:p-5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_28px_rgba(80,45,60,0.08)] hover:border-[#E7C6D3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D98BA7]/40 cursor-pointer ${surface} shadow-[0_2px_10px_rgba(80,45,60,0.035)]`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-[#89818A]">{card.label}</span>
-                {card.icon}
+                <span className="min-w-0 pr-1 text-[11px] sm:text-xs leading-snug font-medium text-[#89818A]">{card.label}</span>
+                <span className="w-9 h-9 shrink-0 rounded-xl bg-white/75 border border-white flex items-center justify-center shadow-[0_2px_6px_rgba(80,45,60,0.04)]">{card.icon}</span>
               </div>
-              <div className="mt-4 font-display text-[32px] leading-none font-semibold tracking-tight text-[#39333A] tabular-nums">
+              <div className="mt-3 sm:mt-4 font-display text-[27px] sm:text-[32px] leading-none font-semibold tracking-tight text-[#39333A] tabular-nums">
                 {card.value}
               </div>
             </button>
