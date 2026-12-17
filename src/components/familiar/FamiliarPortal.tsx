@@ -358,10 +358,15 @@ export const FamiliarPortal: React.FC<FamiliarPortalProps> = ({
             <AlertTriangle className="w-5 h-5 text-[#D98BA7]" />
             Ocorrências Disponibilizadas
           </h1>
-          <div className="bg-white rounded-2xl border border-[#EFE4E9] divide-y divide-[#EFE4E9]">
+          {!currentPatient.can_view_incidents ? (
+            <div className="bg-white rounded-2xl border border-[#EFE4E9] p-8 text-center text-sm text-[#89818A]">
+              Visualização de ocorrências não habilitada para este familiar.
+            </div>
+          ) : (
+            <div className="bg-white rounded-2xl border border-[#EFE4E9] divide-y divide-[#EFE4E9]">
             {patIncidents.length === 0 ? (
               <div className="p-8 text-center text-sm text-[#89818A]">
-                Nenhuma ocorrência disponibilizada pela gestão.
+                Nenhuma ocorrência registrada até o momento.
               </div>
             ) : (
               patIncidents.map((inc) => (
@@ -380,6 +385,7 @@ export const FamiliarPortal: React.FC<FamiliarPortalProps> = ({
               ))
             )}
           </div>
+          )}
         </div>
       )}
 
