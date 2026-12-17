@@ -448,7 +448,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       } else if (profile.role === "familiar") {
         const links = await rows("patient_family_links", `&family_member_id=eq.${enc(profile.familyMemberId!)}&can_view_care_records=eq.true`);
         const allowed = new Set(links.map(x => x.patient_id));
-        data = data.filter(x => allowed.has(x.patient_id) && x.released_to_family);
+        data = data.filter(x => allowed.has(x.patient_id));
       }
       if (patientFilter) data = data.filter(x => x.patient_id === patientFilter);
       const [patients, pros] = await Promise.all([rows("patients",""), rows("professionals","")]);
@@ -473,7 +473,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         title, content:textContent, feeding_status:clean(body.feedingStatus),
         hydration_ml:typeof body.hydrationMl==="number" ? body.hydrationMl : null,
         elimination_notes:clean(body.eliminationNotes), is_nursing_procedure:isNursing,
-        released_to_family:false, is_finalized:true, parent_record_id:clean(body.parentRecordId),
+        released_to_family:true, is_finalized:true, parent_record_id:clean(body.parentRecordId),
         is_demo:false, created_at:now, updated_at:now,
       };
       await adminRest("care_records",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify(record)});
@@ -510,7 +510,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       } else if(profile.role==="familiar"){
         const links=await rows("patient_family_links",`&family_member_id=eq.${enc(profile.familyMemberId!)}&can_view_vital_signs=eq.true`);
         const allowed=new Set(links.map(x=>x.patient_id));
-        data=data.filter(x=>allowed.has(x.patient_id)&&x.released_to_family);
+        data=data.filter(x=>allowed.has(x.patient_id));
       }
       if(patientFilter)data=data.filter(x=>x.patient_id===patientFilter);
       const [patients,pros]=await Promise.all([rows("patients",""),rows("professionals","")]);
@@ -521,13 +521,13 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       const patientId=clean(body.patientId);
       if(!patientId)return fail(res,400,"Selecione o paciente.");
       if(!await professionalCanPatient(profile.professionalId,patientId))return fail(res,403,"Você não está vinculado a este paciente.");
-      const settings=await rows("system_settings","&key=eq.autoReleaseVitalsToFamily&limit=1");
+      
       const now=iso(),id=crypto.randomUUID();
       const vital={id,patient_id:patientId,professional_id:profile.professionalId,shift_id:clean(body.shiftId),
         blood_pressure:clean(body.bloodPressure),heart_rate:body.heartRate?Number(body.heartRate):null,
         temperature:body.temperature?Number(body.temperature):null,oxygen_saturation:body.oxygenSaturation?Number(body.oxygenSaturation):null,
         respiratory_rate:body.respiratoryRate?Number(body.respiratoryRate):null,capillary_glucose:body.capillaryGlucose?Number(body.capillaryGlucose):null,
-        notes:clean(body.notes),released_to_family:settings[0]?.value==="true",is_finalized:true,is_demo:false,created_at:now,updated_at:now};
+        notes:clean(body.notes),released_to_family:true,is_finalized:true,is_demo:false,created_at:now,updated_at:now};
       await adminRest("vital_signs",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify(vital)});
       await audit(profile,"VITAL_SIGNS_CREATED","vital_signs",id);
       return res.status(201).json({vital});
@@ -552,7 +552,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         const allowed=new Set([...assignments,...assignedShifts].map(x=>x.patient_id));data=data.filter(x=>allowed.has(x.patient_id));
       }else if(profile.role==="familiar"){
         const links=await rows("patient_family_links",`&family_member_id=eq.${enc(profile.familyMemberId!)}&can_view_incidents=eq.true`);
-        const allowed=new Set(links.map(x=>x.patient_id));data=data.filter(x=>allowed.has(x.patient_id)&&x.released_to_family);
+        const allowed=new Set(links.map(x=>x.patient_id));data=data.filter(x=>allowed.has(x.patient_id));
       }
       const [patients,pros]=await Promise.all([rows("patients",""),rows("professionals","")]);
       return res.status(200).json({incidents:data.map(x=>({...x,patient_name:patients.find(p=>p.id===x.patient_id)?.full_name??null,professional_name:pros.find(p=>p.id===x.professional_id)?.full_name??null}))});
@@ -565,7 +565,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       const now=iso(),id=crypto.randomUUID();
       const incident={id,patient_id:patientId,professional_id:profile.professionalId??null,shift_id:clean(body.shiftId),
         severity:clean(body.severity)??"media",title,description,action_taken:clean(body.actionTaken),status:"aberta",
-        released_to_family:false,is_finalized:true,is_demo:false,created_at:now,updated_at:now};
+        released_to_family:true,is_finalized:true,is_demo:false,created_at:now,updated_at:now};
       await adminRest("incidents",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify(incident)});
       await audit(profile,"INCIDENT_CREATED","incidents",id,title);
       const managers=await rows("profiles","&role=eq.gestao&status=eq.ativo");
