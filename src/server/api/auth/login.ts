@@ -2,7 +2,7 @@ import {
   loadApiProfile,
   signInWithPassword,
   type UserRole,
-} from "../../src/server/supabase-api.ts";
+} from "../../supabase-api.ts";
 
 type ApiResponse = {
   status(code: number): ApiResponse;

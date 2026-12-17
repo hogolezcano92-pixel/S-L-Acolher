@@ -1,4 +1,4 @@
-import { supabaseConfig } from "../../src/server/supabase-api.ts";
+import { supabaseConfig } from "../../supabase-api.ts";
 
 type ApiResponse = {
   status(code: number): ApiResponse;

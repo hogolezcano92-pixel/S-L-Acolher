@@ -1,4 +1,4 @@
-import { signInWithPassword, supabaseConfig } from "../../src/server/supabase-api.ts";
+import { signInWithPassword, supabaseConfig } from "../../supabase-api.ts";
 
 type ApiResponse = {
   status(code: number): ApiResponse;
