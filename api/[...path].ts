@@ -1,0 +1,329 @@
+import crypto from "node:crypto";
+import { adminRest, createAuthUser, getAuthenticatedProfile, type ApiProfile } from "../src/server/supabase-api.ts";
+
+type Req = { method?: string; body?: unknown; headers: { authorization?: string }; url?: string; query?: Record<string, unknown> };
+type Res = { status(code: number): Res; json(body: unknown): void };
+type Row = Record<string, any>;
+const clean = (v: unknown) => typeof v === "string" && v.trim() ? v.trim() : null;
+const iso = () => new Date().toISOString();
+const fail = (res: Res, status: number, error: string) => res.status(status).json({ error });
+const asBody = (v: unknown): Row => v && typeof v === "object" ? v as Row : {};
+const enc = (v: string) => encodeURIComponent(v);
+async function audit(p: ApiProfile, action: string, entity: string, id: string, details?: string) {
+  await adminRest("audit_logs", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
+    actor_profile_id: p.id, actor_name: p.fullName, actor_role: p.role, action,
+    entity_type: entity, entity_id: id, details: details ?? null,
+  }) });
+}
+async function notify(profileId: string | null, role: string | null, patientId: string | null, event: string, title: string, message: string) {
+  if (!profileId && !role) return;
+  await adminRest("notifications", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
+    recipient_profile_id: profileId, recipient_role: role, patient_id: patientId,
+    event_type: event, title, message,
+  }) });
+}
+async function rows<T extends Row = Row>(table: string, query: string): Promise<T[]> {
+  return adminRest<T[]>(`${table}?select=*${query}`);
+}
+async function familyPatientIds(familyMemberId: string) {
+  const links = await rows("patient_family_links", `&family_member_id=eq.${enc(familyMemberId)}`);
+  return links.map(x => x.patient_id as string);
+}
+async function professionalCanPatient(professionalId: string, patientId: string) {
+  const [assignments, shifts] = await Promise.all([
+    rows("professional_patient_assignments", `&professional_id=eq.${enc(professionalId)}&patient_id=eq.${enc(patientId)}&active=eq.true&limit=1`),
+    rows("shifts", `&patient_id=eq.${enc(patientId)}&or=(professional_id.eq.${enc(professionalId)},replacement_professional_id.eq.${enc(professionalId)})&status=neq.cancelado&limit=1`),
+  ]);
+  return assignments.length > 0 || shifts.length > 0;
+}
+async function addNames(items: Row[], patientTable = true) {
+  const [patients, professionals] = await Promise.all([
+    patientTable ? rows("patients", "") : Promise.resolve([]),
+    rows("professionals", ""),
+  ]);
+  const pMap = new Map(patients.map(x => [x.id, x]));
+  const prMap = new Map(professionals.map(x => [x.id, x]));
+  return items.map(x => ({
+    ...x,
+    ...(x.patient_id ? { patient_name: pMap.get(x.patient_id)?.full_name ?? null, patient_address: pMap.get(x.patient_id)?.address ?? null } : {}),
+    ...(x.professional_id ? { professional_name: prMap.get(x.professional_id)?.full_name ?? null, professional_category: prMap.get(x.professional_id)?.category ?? null } : {}),
+    ...(x.replacement_professional_id ? { replacement_name: prMap.get(x.replacement_professional_id)?.full_name ?? null } : {}),
+  }));
+}
+
+export default async function handler(req: Req, res: Res): Promise<void> {
+  try {
+    const rawPath = req.query?.path;
+    const path = (Array.isArray(rawPath) ? rawPath : typeof rawPath === "string" ? rawPath.split("/") : [])
+      .map(String).filter(Boolean);
+    const route = "/" + path.join("/");
+    const method = req.method ?? "GET";
+    const profile = await getAuthenticatedProfile(req.headers.authorization);
+    if (!profile) return fail(res, 401, "Sessão não autenticada ou expirada.");
+    const body = asBody(req.body);
+
+    // FAMILY ACCOUNTS AND PATIENT PERMISSIONS
+    if (route === "/family-members" && method === "GET") {
+      if (profile.role !== "gestao") return fail(res, 403, "Acesso não permitido.");
+      const [familyMembers, links, patients] = await Promise.all([
+        rows("family_members", "&order=status.asc,full_name.asc"),
+        rows("patient_family_links", ""),
+        rows("patients", ""),
+      ]);
+      const pMap = new Map(patients.map(x => [x.id, x.full_name]));
+      return res.status(200).json({ familyMembers, links: links.map(x => ({ ...x, patient_name: pMap.get(x.patient_id) ?? null })) });
+    }
+    if (route === "/family-members" && method === "POST") {
+      if (profile.role !== "gestao") return fail(res, 403, "Apenas a Gestão pode cadastrar familiares.");
+      const fullName = clean(body.fullName), email = clean(body.email)?.toLowerCase(), password = typeof body.password === "string" ? body.password : "";
+      if (!fullName || !email?.includes("@") || password.length < 8) return fail(res, 400, "Informe nome, e-mail válido e senha inicial (mínimo 8 caracteres).");
+      const dup = await rows("profiles", `&email=eq.${enc(email)}&limit=1`);
+      if (dup.length) return fail(res, 409, "Já existe uma conta cadastrada com este e-mail.");
+      const phone = clean(body.phone);
+      const userId = await createAuthUser({ email, password, fullName, phone: phone ?? undefined, role: "familiar" });
+      const familyId = crypto.randomUUID(), now = iso();
+      try {
+        await adminRest("family_members", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
+          id: familyId, profile_id: userId, full_name: fullName, relationship: clean(body.relationship),
+          phone, email, status: "ativo", is_demo: false, created_at: now, updated_at: now,
+        }) });
+        if (clean(body.patientId)) {
+          const permissions = asBody(body.permissions);
+          await adminRest("patient_family_links", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
+            patient_id: body.patientId, family_member_id: familyId,
+            can_view_schedule: permissions.canViewSchedule !== false,
+            can_view_attendance: permissions.canViewAttendance !== false,
+            can_view_care_records: permissions.canViewCareRecords !== false,
+            can_view_vital_signs: permissions.canViewVitalSigns !== false,
+            can_view_incidents: permissions.canViewIncidents !== false,
+            can_view_documents: permissions.canViewDocuments !== false,
+          }) });
+        }
+      } catch (e) {
+        const cfg = (await import("../src/server/supabase-api.ts")).supabaseConfig();
+        await fetch(`${cfg.url}/auth/v1/admin/users/${userId}`, { method: "DELETE", headers: { apikey: cfg.serviceKey, Authorization: `Bearer ${cfg.serviceKey}` } }).catch(() => undefined);
+        throw e;
+      }
+      await audit(profile, "FAMILY_CREATED", "family_members", familyId, fullName);
+      const result = await rows("family_members", `&id=eq.${enc(familyId)}&limit=1`);
+      return res.status(201).json({ familyMember: result[0] });
+    }
+    const familyStatus = route.match(/^\/family-members\/([^/]+)\/status$/);
+    if (familyStatus && method === "PATCH") {
+      if (profile.role !== "gestao") return fail(res, 403, "Apenas a Gestão pode alterar familiares.");
+      const id = familyStatus[1]!;
+      const current = await rows("family_members", `&id=eq.${enc(id)}&limit=1`);
+      if (!current[0]) return fail(res, 404, "Familiar não encontrado.");
+      const status = body.status === "suspenso" ? "suspenso" : "ativo";
+      const now = iso();
+      await adminRest(`family_members?id=eq.${enc(id)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status, updated_at: now }) });
+      await adminRest(`profiles?id=eq.${enc(current[0].profile_id)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: status === "ativo" ? "ativo" : "inativo", updated_at: now }) });
+      await audit(profile, status === "ativo" ? "FAMILY_REACTIVATED" : "FAMILY_SUSPENDED", "family_members", id, current[0].full_name);
+      return res.status(200).json({ status });
+    }
+    if (route === "/family-links" && (method === "PUT" || method === "DELETE")) {
+      if (profile.role !== "gestao") return fail(res, 403, "Apenas a Gestão pode gerenciar vínculos familiares.");
+      const familyMemberId = clean(body.familyMemberId), patientId = clean(body.patientId);
+      if (!familyMemberId || !patientId) return fail(res, 400, "Familiar e paciente são obrigatórios.");
+      if (method === "DELETE") {
+        await adminRest(`patient_family_links?family_member_id=eq.${enc(familyMemberId)}&patient_id=eq.${enc(patientId)}`, { method: "DELETE", headers: { Prefer: "return=minimal" } });
+        await audit(profile, "FAMILY_LINK_REMOVED", "patient_family_links", familyMemberId + ":" + patientId);
+        return res.status(200).json({ ok: true });
+      }
+      const values = {
+        family_member_id: familyMemberId, patient_id: patientId,
+        can_view_schedule: body.canViewSchedule === true, can_view_attendance: body.canViewAttendance === true,
+        can_view_care_records: body.canViewCareRecords === true, can_view_vital_signs: body.canViewVitalSigns === true,
+        can_view_incidents: body.canViewIncidents === true, can_view_documents: body.canViewDocuments === true,
+        updated_at: iso(),
+      };
+      await adminRest("patient_family_links?on_conflict=patient_id,family_member_id", {
+        method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(values),
+      });
+      await audit(profile, "FAMILY_PERMISSIONS_UPDATED", "patient_family_links", familyMemberId + ":" + patientId);
+      return res.status(200).json({ ok: true });
+    }
+
+    // SHIFTS / SCHEDULE
+    if (route === "/shifts" && method === "GET") {
+      let shifts: Row[] = [];
+      if (profile.role === "gestao") shifts = await rows("shifts", "&order=start_at.asc");
+      else if (profile.role === "profissional") {
+        shifts = await rows("shifts", `&or=(professional_id.eq.${enc(profile.professionalId!)},replacement_professional_id.eq.${enc(profile.professionalId!)})&status=neq.cancelado&order=start_at.asc`);
+      } else {
+        const ids = await familyPatientIds(profile.familyMemberId!);
+        if (ids.length) shifts = await rows("shifts", `&patient_id=in.(${ids.map(enc).join(",")})&status=neq.cancelado&order=start_at.asc`);
+      }
+      const [enriched, attendance, patients, professionals, links] = await Promise.all([
+        addNames(shifts), rows("shift_attendance", ""), rows("patients", ""), rows("professionals", ""),
+        profile.role === "familiar" ? rows("patient_family_links", `&family_member_id=eq.${enc(profile.familyMemberId!)}`) : Promise.resolve([]),
+      ]);
+      const attMap = new Map(attendance.map(x => [x.shift_id, x]));
+      const pMap = new Map(patients.map(x => [x.id, x]));
+      const prMap = new Map(professionals.map(x => [x.id, x]));
+      const linkMap = new Map(links.map(x => [x.patient_id, x]));
+      const output = enriched.map(s => {
+        const a = attMap.get(s.id) ?? {};
+        const link = linkMap.get(s.patient_id);
+        if (profile.role === "familiar" && !link?.can_view_schedule && !link?.can_view_attendance) return null;
+        const canAttendance = profile.role !== "familiar" || Boolean(link?.can_view_attendance);
+        return {
+          ...s, patient_name: pMap.get(s.patient_id)?.full_name ?? s.patient_name,
+          patient_address: profile.role === "profissional" ? pMap.get(s.patient_id)?.address : undefined,
+          professional_name: prMap.get(s.professional_id)?.full_name ?? null,
+          professional_category: prMap.get(s.professional_id)?.category ?? null,
+          replacement_name: prMap.get(s.replacement_professional_id)?.full_name ?? null,
+          check_in_at: canAttendance ? a.check_in_at ?? null : null,
+          check_out_at: canAttendance ? a.check_out_at ?? null : null,
+          check_in_lat: profile.role === "gestao" ? a.check_in_lat ?? null : undefined,
+          check_in_lng: profile.role === "gestao" ? a.check_in_lng ?? null : undefined,
+          check_in_location_note: canAttendance ? a.check_in_location_note ?? null : null,
+          check_out_location_note: canAttendance ? a.check_out_location_note ?? null : null,
+          final_notes: canAttendance ? a.final_notes ?? null : null,
+          delay_minutes: canAttendance ? a.delay_minutes ?? 0 : 0,
+        };
+      }).filter(Boolean);
+      return res.status(200).json({ shifts: output });
+    }
+    if (route === "/shifts" && method === "POST") {
+      if (profile.role !== "gestao") return fail(res, 403, "Apenas a Gestão pode criar escalas.");
+      const patientId = clean(body.patientId), startAt = clean(body.startAt), endAt = clean(body.endAt);
+      if (!patientId || !startAt || !endAt || new Date(endAt) <= new Date(startAt)) return fail(res, 400, "Informe paciente e horários válidos.");
+      const professionalId = clean(body.professionalId);
+      const shiftType = ["12x36","24h","personalizado"].includes(body.shiftType) ? body.shiftType : "personalizado";
+      if (professionalId) {
+        const conflicts = await rows("shifts", `&or=(professional_id.eq.${enc(professionalId)},replacement_professional_id.eq.${enc(professionalId)})&status=neq.cancelado&start_at=lt.${enc(endAt)}&end_at=gt.${enc(startAt)}`);
+        if (conflicts.length) return fail(res, 409, "Conflito de horário: este profissional já possui plantão nesse intervalo.");
+      }
+      const now = iso(), id = crypto.randomUUID();
+      await adminRest("shifts", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
+        id, patient_id: patientId, professional_id: professionalId, shift_type: shiftType, start_at: startAt, end_at: endAt,
+        status: professionalId ? "agendado" : "descoberto", notes: clean(body.notes), created_at: now, updated_at: now,
+      }) });
+      if (professionalId) {
+        await adminRest("professional_patient_assignments?on_conflict=professional_id,patient_id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({
+          professional_id: professionalId, patient_id: patientId, is_primary: false, active: true, updated_at: now,
+        }) });
+        const pros = await rows("professionals", `&id=eq.${enc(professionalId)}&limit=1`);
+        const pats = await rows("patients", `&id=eq.${enc(patientId)}&limit=1`);
+        if (pros[0]?.profile_id) await notify(pros[0].profile_id, "profissional", patientId, "novo_plantao", "Novo plantão escalado", `Você foi escalado para ${pats[0]?.full_name ?? "paciente"} (${shiftType}).`);
+      }
+      await audit(profile, "SHIFT_CREATED", "shifts", id, String(shiftType));
+      const result = await rows("shifts", `&id=eq.${enc(id)}&limit=1`);
+      return res.status(201).json({ shift: result[0] });
+    }
+    const shiftMatch = route.match(/^\/shifts\/([^/]+)$/);
+    if (shiftMatch && method === "PATCH") {
+      if (profile.role !== "gestao") return fail(res, 403, "Apenas a Gestão pode editar escalas.");
+      const id = shiftMatch[1]!;
+      const existing = (await rows("shifts", `&id=eq.${enc(id)}&limit=1`))[0];
+      if (!existing) return fail(res, 404, "Plantão não encontrado.");
+      const professionalId = body.professionalId !== undefined ? clean(body.professionalId) : existing.professional_id;
+      const replacementId = clean(body.replacementProfessionalId);
+      const startAt = clean(body.startAt) ?? existing.start_at, endAt = clean(body.endAt) ?? existing.end_at;
+      const activeProf = replacementId ?? professionalId;
+      if (activeProf && !["cancelado","falta"].includes(String(body.status ?? existing.status))) {
+        const conflicts = await rows("shifts", `&id=neq.${enc(id)}&or=(professional_id.eq.${enc(activeProf)},replacement_professional_id.eq.${enc(activeProf)})&status=neq.cancelado&start_at=lt.${enc(endAt)}&end_at=gt.${enc(startAt)}`);
+        if (conflicts.length) return fail(res, 409, "Conflito de horário detectado com outro plantão.");
+      }
+      const status = clean(body.status) ?? (activeProf ? "agendado" : "descoberto");
+      await adminRest(`shifts?id=eq.${enc(id)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
+        professional_id: professionalId, replacement_professional_id: replacementId, start_at: startAt, end_at: endAt,
+        status, notes: body.notes !== undefined ? clean(body.notes) : existing.notes, updated_at: iso(),
+      }) });
+      if (activeProf) await adminRest("professional_patient_assignments?on_conflict=professional_id,patient_id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({
+        professional_id: activeProf, patient_id: existing.patient_id, is_primary: false, active: true, updated_at: iso(),
+      }) });
+      await audit(profile, "SHIFT_UPDATED", "shifts", id, status);
+      const result = await rows("shifts", `&id=eq.${enc(id)}&limit=1`);
+      return res.status(200).json({ shift: result[0] });
+    }
+
+    // SERVER-TIMESTAMPED CHECK-IN / CHECK-OUT
+    if (route === "/attendance/check-in" && method === "POST") {
+      if (profile.role !== "profissional" || !profile.professionalId) return fail(res, 403, "Somente profissionais podem registrar check-in.");
+      const shiftId = clean(body.shiftId);
+      if (!shiftId) return fail(res, 400, "Plantão não especificado.");
+      const shift = (await rows("shifts", `&id=eq.${enc(shiftId)}&or=(professional_id.eq.${enc(profile.professionalId)},replacement_professional_id.eq.${enc(profile.professionalId)})&limit=1`))[0];
+      if (!shift) return fail(res, 404, "Plantão não encontrado ou não atribuído a você.");
+      if (["cancelado","concluido","falta"].includes(shift.status)) return fail(res, 400, "Este plantão não permite novo check-in.");
+      const existing = (await rows("shift_attendance", `&shift_id=eq.${enc(shiftId)}&limit=1`))[0];
+      if (existing?.check_in_at) return fail(res, 409, "Check-in já registrado para este plantão.");
+      const hasCoords = typeof body.lat === "number" && typeof body.lng === "number";
+      if (!hasCoords && !clean(body.locationNote)) return fail(res, 400, "Informe uma justificativa se a localização não estiver disponível.");
+      const now = iso(), delay = Math.max(0, Math.round((Date.now() - new Date(shift.start_at).getTime()) / 60000));
+      const values = { shift_id: shiftId, professional_id: profile.professionalId, patient_id: shift.patient_id,
+        check_in_at: now, check_in_lat: hasCoords ? body.lat : null, check_in_lng: hasCoords ? body.lng : null,
+        check_in_location_note: clean(body.locationNote) ?? (hasCoords ? "Localização capturada no check-in" : null),
+        delay_minutes: delay, created_at: now, updated_at: now };
+      if (existing) await adminRest(`shift_attendance?id=eq.${enc(existing.id)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify(values) });
+      else await adminRest("shift_attendance", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify(values) });
+      await adminRest(`shifts?id=eq.${enc(shiftId)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: "em_andamento", updated_at: now }) });
+      await audit(profile, "SHIFT_CHECK_IN", "shift_attendance", shiftId);
+      return res.status(200).json({ checkInAt: now });
+    }
+    if (route === "/attendance/check-out" && method === "POST") {
+      if (profile.role !== "profissional" || !profile.professionalId) return fail(res, 403, "Somente profissionais podem registrar check-out.");
+      const shiftId = clean(body.shiftId);
+      if (!shiftId) return fail(res, 400, "Plantão não especificado.");
+      const shift = (await rows("shifts", `&id=eq.${enc(shiftId)}&or=(professional_id.eq.${enc(profile.professionalId)},replacement_professional_id.eq.${enc(profile.professionalId)})&limit=1`))[0];
+      if (!shift) return fail(res, 404, "Plantão não encontrado ou não atribuído a você.");
+      const att = (await rows("shift_attendance", `&shift_id=eq.${enc(shiftId)}&limit=1`))[0];
+      if (!att?.check_in_at) return fail(res, 400, "É necessário realizar o check-in antes do check-out.");
+      if (att.check_out_at) return fail(res, 409, "Check-out já registrado para este plantão.");
+      const now = iso(), hasCoords = typeof body.lat === "number" && typeof body.lng === "number";
+      await adminRest(`shift_attendance?id=eq.${enc(att.id)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
+        check_out_at: now, check_out_lat: hasCoords ? body.lat : null, check_out_lng: hasCoords ? body.lng : null,
+        check_out_location_note: clean(body.locationNote) ?? (hasCoords ? "Localização capturada no check-out" : "Localização não capturada"),
+        final_notes: clean(body.finalNotes), updated_at: now,
+      }) });
+      await adminRest(`shifts?id=eq.${enc(shiftId)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: "concluido", updated_at: now }) });
+      if (clean(body.handoverSummary)) await adminRest("handovers", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
+        shift_id: shiftId, patient_id: shift.patient_id, from_professional_id: profile.professionalId,
+        summary: clean(body.handoverSummary), pending_tasks: clean(body.handoverPending), medication_alerts: clean(body.handoverMeds),
+      }) });
+      await audit(profile, "SHIFT_CHECK_OUT", "shift_attendance", shiftId);
+      return res.status(200).json({ checkOutAt: now });
+    }
+
+    // NOTIFICATIONS / SETTINGS / AUDIT
+    if (route === "/notifications" && method === "GET") {
+      const notifications = await rows("notifications", `&recipient_profile_id=eq.${enc(profile.id)}&order=created_at.desc&limit=40`);
+      return res.status(200).json({ notifications });
+    }
+    if (route === "/notifications/read-all" && method === "PATCH") {
+      await adminRest(`notifications?recipient_profile_id=eq.${enc(profile.id)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ is_read: true }) });
+      return res.status(200).json({ ok: true });
+    }
+    const notificationRead = route.match(/^\/notifications\/([^/]+)\/read$/);
+    if (notificationRead && method === "PATCH") {
+      await adminRest(`notifications?id=eq.${enc(notificationRead[1]!)}&recipient_profile_id=eq.${enc(profile.id)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ is_read: true }) });
+      return res.status(200).json({ ok: true });
+    }
+    if (route === "/audit-logs" && method === "GET") {
+      if (profile.role !== "gestao") return fail(res, 403, "Apenas a Gestão pode consultar auditoria.");
+      const logs = await rows("audit_logs", "&order=created_at.desc&limit=100");
+      return res.status(200).json({ logs });
+    }
+    if (route === "/settings" && method === "GET") {
+      if (profile.role !== "gestao") return fail(res, 403, "Apenas a Gestão pode consultar configurações.");
+      const settings = await rows("system_settings", "");
+      return res.status(200).json({ settings: Object.fromEntries(settings.map(x => [x.key, x.value])) });
+    }
+    if (route === "/settings" && method === "PUT") {
+      if (profile.role !== "gestao") return fail(res, 403, "Apenas a Gestão pode alterar configurações.");
+      const allowed = ["companyName","supportPhone","shiftToleranceMinutes","allowGeolocation","autoReleaseVitalsToFamily"];
+      for (const key of allowed) if (body[key] !== undefined) {
+        await adminRest("system_settings?on_conflict=key", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ key, value: String(body[key]), updated_at: iso() }) });
+      }
+      await audit(profile, "SETTINGS_UPDATED", "system_settings", "global");
+      const settings = await rows("system_settings", "");
+      return res.status(200).json({ settings: Object.fromEntries(settings.map(x => [x.key, x.value])) });
+    }
+
+    return fail(res, 404, "Rota ainda não migrada para o Supabase: " + route);
+  } catch (error) {
+    console.error("S&L Acolher API error:", error);
+    return fail(res, 502, error instanceof Error ? error.message : "Erro interno ao processar solicitação.");
+  }
+}
