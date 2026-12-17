@@ -1,0 +1,146 @@
+export type UserRole = "gestao" | "profissional" | "familiar";
+
+export type ApiProfile = {
+  id: string;
+  email: string;
+  fullName: string;
+  role: UserRole;
+  status: "ativo" | "inativo";
+  phone: string | null;
+  professionalId?: string | null;
+  professionalCategory?: "cuidador" | "tecnico_enfermagem" | null;
+  familyMemberId?: string | null;
+  familyStatus?: "ativo" | "suspenso" | null;
+};
+
+export function supabaseConfig() {
+  const url = process.env.VITE_SUPABASE_URL;
+  const anonKey = process.env.VITE_SUPABASE_ANON_KEY;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !anonKey || !serviceKey) {
+    throw new Error("Supabase não está configurado no ambiente do servidor.");
+  }
+  return { url: url.replace(/\/$/, ""), anonKey, serviceKey };
+}
+
+export async function adminRest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const { url, serviceKey } = supabaseConfig();
+  const response = await fetch(`${url}/rest/v1/${path}`, {
+    ...init,
+    headers: {
+      apikey: serviceKey,
+      Authorization: `Bearer ${serviceKey}`,
+      Accept: "application/json",
+      ...(init.body ? { "Content-Type": "application/json" } : {}),
+      ...init.headers,
+    },
+  });
+  const body = await response.text();
+  if (!response.ok) {
+    throw new Error(`Supabase Data API error (${response.status}): ${body.slice(0, 500)}`);
+  }
+  return (body ? JSON.parse(body) : null) as T;
+}
+
+export async function loadApiProfile(profileId: string): Promise<ApiProfile | null> {
+  const rows = await adminRest<Array<{
+    id: string;
+    email: string;
+    full_name: string;
+    role: UserRole;
+    status: "ativo" | "inativo";
+    phone: string | null;
+  }>>(
+    `profiles?select=id,email,full_name,role,status,phone&id=eq.${encodeURIComponent(profileId)}&limit=1`,
+  );
+  const row = rows[0];
+  if (!row || row.status !== "ativo") return null;
+
+  const profile: ApiProfile = {
+    id: row.id,
+    email: row.email,
+    fullName: row.full_name,
+    role: row.role,
+    status: row.status,
+    phone: row.phone,
+  };
+
+  if (row.role === "profissional") {
+    const professionals = await adminRest<Array<{
+      id: string;
+      category: "cuidador" | "tecnico_enfermagem";
+      status: string;
+    }>>(
+      `professionals?select=id,category,status&profile_id=eq.${encodeURIComponent(profileId)}&limit=1`,
+    );
+    const professional = professionals[0];
+    if (!professional || professional.status !== "ativo") return null;
+    profile.professionalId = professional.id;
+    profile.professionalCategory = professional.category;
+  }
+
+  if (row.role === "familiar") {
+    const families = await adminRest<Array<{ id: string; status: "ativo" | "suspenso" }>>(
+      `family_members?select=id,status&profile_id=eq.${encodeURIComponent(profileId)}&limit=1`,
+    );
+    const family = families[0];
+    if (!family || family.status !== "ativo") return null;
+    profile.familyMemberId = family.id;
+    profile.familyStatus = family.status;
+  }
+
+  return profile;
+}
+
+export async function signInWithPassword(email: string, password: string) {
+  const { url, anonKey } = supabaseConfig();
+  const response = await fetch(`${url}/auth/v1/token?grant_type=password`, {
+    method: "POST",
+    headers: { apikey: anonKey, "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+  const data = await response.json() as {
+    access_token?: string;
+    user?: { id?: string };
+    msg?: string;
+    message?: string;
+  };
+  if (!response.ok || !data.access_token || !data.user?.id) {
+    throw new Error("E-mail ou senha incorretos.");
+  }
+  return { token: data.access_token, userId: data.user.id };
+}
+
+export async function createAuthUser(input: {
+  email: string;
+  password: string;
+  fullName: string;
+  phone?: string;
+  role: UserRole;
+}) {
+  const { url, serviceKey } = supabaseConfig();
+  const response = await fetch(`${url}/auth/v1/admin/users`, {
+    method: "POST",
+    headers: {
+      apikey: serviceKey,
+      Authorization: `Bearer ${serviceKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      email: input.email,
+      password: input.password,
+      email_confirm: true,
+      user_metadata: { full_name: input.fullName, phone: input.phone ?? null },
+      app_metadata: { role: input.role },
+    }),
+  });
+  const data = await response.json() as {
+    id?: string;
+    msg?: string;
+    message?: string;
+  };
+  if (!response.ok || !data.id) {
+    throw new Error(data.msg || data.message || "Não foi possível criar a conta.");
+  }
+  return data.id;
+}
