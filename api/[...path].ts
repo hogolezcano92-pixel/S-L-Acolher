@@ -450,6 +450,32 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       return res.status(201).json({handover});
     }
 
+
+    if(route==="/reports"&&method==="GET"){
+      if(profile.role!=="gestao")return fail(res,403,"Apenas a Gestão pode gerar relatórios.");
+      const patientId=clean(req.query?.patientId),professionalId=clean(req.query?.professionalId);
+      const startDate=clean(req.query?.startDate),endDate=clean(req.query?.endDate);
+      const [shifts,attendance,careRecords,incidents,vitalSigns,patients,pros]=await Promise.all([
+        rows("shifts","&order=start_at.desc"),rows("shift_attendance",""),
+        rows("care_records","&order=created_at.desc"),rows("incidents","&order=created_at.desc"),
+        rows("vital_signs","&order=created_at.desc"),rows("patients",""),rows("professionals","")
+      ]);
+      const patientMap=new Map(patients.map(x=>[x.id,x.full_name]));
+      const proMap=new Map(pros.map(x=>[x.id,x.full_name]));
+      const inRange=(value:string)=>{const date=String(value??"").slice(0,10);return (!startDate||date>=startDate)&&(!endDate||date<=endDate);};
+      const selected=(x:Row)=> (!patientId||x.patient_id===patientId)&&(!professionalId||(x.professional_id===professionalId||x.replacement_professional_id===professionalId));
+      const attMap=new Map(attendance.map(x=>[x.shift_id,x]));
+      const reportShifts=shifts.filter(x=>x.status!=="cancelado"&&selected(x)&&inRange(x.start_at)).map(x=>{
+        const a=attMap.get(x.id)??{};
+        return {...x,patient_name:patientMap.get(x.patient_id)??null,professional_name:proMap.get(x.replacement_professional_id)??proMap.get(x.professional_id)??null,
+          check_in_at:a.check_in_at??null,check_out_at:a.check_out_at??null,delay_minutes:a.delay_minutes??0,final_notes:a.final_notes??null};
+      });
+      const reportCare=careRecords.filter(x=>selected(x)&&inRange(x.created_at)).map(x=>({...x,patient_name:patientMap.get(x.patient_id)??null,professional_name:proMap.get(x.professional_id)??null}));
+      const reportIncidents=incidents.filter(x=>selected(x)&&inRange(x.created_at)).map(x=>({...x,patient_name:patientMap.get(x.patient_id)??null,professional_name:proMap.get(x.professional_id)??null}));
+      const reportVitals=vitalSigns.filter(x=>selected(x)&&inRange(x.created_at)).map(x=>({...x,patient_name:patientMap.get(x.patient_id)??null,professional_name:proMap.get(x.professional_id)??null}));
+      return res.status(200).json({shifts:reportShifts,careRecords:reportCare,incidents:reportIncidents,vitalSigns:reportVitals});
+    }
+
     // NOTIFICATIONS / SETTINGS / AUDIT
     if (route === "/notifications" && method === "GET") {
       const notifications = await rows("notifications", `&recipient_profile_id=eq.${enc(profile.id)}&order=created_at.desc&limit=40`);
