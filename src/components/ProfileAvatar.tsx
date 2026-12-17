@@ -10,10 +10,11 @@ interface ProfileAvatarProps {
   photoUrl?: string | null;
   size?: 'sm' | 'md' | 'lg';
   onUploaded?: (url: string | null) => void;
+  readOnly?: boolean;
 }
 
 export const ProfileAvatar: React.FC<ProfileAvatarProps> = ({
-  entityType, entityId, name, photoUrl, size = 'md', onUploaded,
+  entityType, entityId, name, photoUrl, size = 'md', onUploaded, readOnly = false,
 }) => {
   const inputRef = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<string | null>(photoUrl ?? null);
@@ -56,7 +57,7 @@ export const ProfileAvatar: React.FC<ProfileAvatarProps> = ({
 
   return (
     <div className="relative inline-flex shrink-0 flex-col items-center gap-1">
-      <button type="button" onClick={() => inputRef.current?.click()} disabled={saving}
+      <button type="button" onClick={() => !readOnly && inputRef.current?.click()} disabled={saving || readOnly}
         aria-label={`Alterar foto de ${name}`}
         className={`group relative ${dimensions} overflow-hidden rounded-full border-2 border-[#F1DCE5] bg-gradient-to-br from-[#FCEEF3] to-[#F5DCE6] shadow-sm`}>
         {preview ? <img src={preview} alt={`Foto de ${name}`} className="w-full h-full object-cover" />
@@ -66,8 +67,8 @@ export const ProfileAvatar: React.FC<ProfileAvatarProps> = ({
         </span>
         {saving && <span className="absolute inset-0 bg-white/75 flex items-center justify-center text-[9px] font-semibold text-[#A64D78]">...</span>}
       </button>
-      <input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden"
-        onChange={(e) => void handleFile(e.target.files?.[0])} />
+      {!readOnly && <input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden"
+        onChange={(e) => void handleFile(e.target.files?.[0])} />}
       {error && <span className="max-w-[130px] text-center text-[10px] text-[#8C2D41]">{error}</span>}
     </div>
   );
