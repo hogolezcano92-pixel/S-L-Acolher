@@ -12,6 +12,7 @@ import {
   Users,
 } from 'lucide-react';
 import { apiFetch, setSessionToken } from '../lib/api.ts';
+import { BrandMark } from './BrandMark.tsx';
 import type { AuthProfile, UserRole } from '../types.ts';
 
 interface LoginViewProps {
@@ -205,8 +206,8 @@ export const LoginView: React.FC<LoginViewProps> = ({ onAuthenticated }) => {
         <div className="w-full max-w-[520px] mx-auto">
           {/* Brand Lockup */}
           <div className="flex items-center gap-3 mb-10">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#F8E8EF] to-[#F2D8E3] flex items-center justify-center text-[#C87493] shadow-sm">
-              <HeartHandshake className="w-5 h-5" />
+            <div className="w-14 h-14 rounded-2xl bg-[#F9EAF0] flex items-center justify-center shadow-sm">
+              <BrandMark className="w-12 h-12" />
             </div>
             <div>
               <h1 className="font-display text-[1.65rem] font-bold tracking-tight text-[#A64D78]">
