@@ -496,7 +496,8 @@ export const FamiliarPortal: React.FC<FamiliarPortalProps> = ({
                 className="p-1 text-[#89818A] cursor-pointer"
               >
                 <X className="w-5 h-5" />
-              </button>
+                </button>
+              </div>
             </div>
             <div className="p-4 flex-1 overflow-auto bg-[#FDF8FA] flex items-center justify-center">
               {previewMime?.startsWith('image/') ? (
