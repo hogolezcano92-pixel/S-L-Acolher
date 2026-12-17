@@ -26,7 +26,7 @@ function dispatch(handler: ServerlessHandler, extraQuery: Record<string, unknown
       method: req.method,
       body: req.body,
       headers: req.headers,
-      query: { ...req.query, ...extraQuery, path: pathParts },
+      query: { ...req.query, path: (extraQuery.path as string[] | undefined) ?? pathParts, ...extraQuery },
       url: req.originalUrl,
     };
     Promise.resolve(handler(request, res)).catch(next);
