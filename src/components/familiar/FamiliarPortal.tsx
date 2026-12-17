@@ -53,8 +53,9 @@ export const FamiliarPortal: React.FC<FamiliarPortalProps> = ({
   const [previewTitle, setPreviewTitle] = useState('');
 
   useEffect(() => {
-    const load = async () => {
-      setLoading(true);
+    let mounted = true;
+    const load = async (showLoading = false) => {
+      if (showLoading && mounted) setLoading(true);
       try {
         const [patRes, shRes, recRes, vitRes, incRes, docRes] = await Promise.all([
           apiFetch<{ patients: Patient[] }>('/api/patients'),
@@ -64,20 +65,31 @@ export const FamiliarPortal: React.FC<FamiliarPortalProps> = ({
           apiFetch<{ incidents: Incident[] }>('/api/incidents'),
           apiFetch<{ documents: DocumentItem[] }>('/api/documents'),
         ]);
+        if (!mounted) return;
         setPatients(patRes.patients);
-        if (patRes.patients.length > 0) {
-          setSelectedPatientId(patRes.patients[0]!.id);
-        }
+        setSelectedPatientId((current) =>
+          patRes.patients.some((patient) => patient.id === current)
+            ? current
+            : patRes.patients[0]?.id ?? '',
+        );
         setShifts(shRes.shifts);
         setRecords(recRes.records);
         setVitals(vitRes.vitals);
         setIncidents(incRes.incidents);
         setDocuments(docRes.documents);
+      } catch (error) {
+        console.error('Falha ao atualizar o Portal da Família:', error);
       } finally {
-        setLoading(false);
+        if (mounted && showLoading) setLoading(false);
       }
     };
-    load();
+    void load(true);
+    // Mantém o acompanhamento atualizado enquanto o familiar estiver com o portal aberto.
+    const refreshId = window.setInterval(() => void load(false), 30000);
+    return () => {
+      mounted = false;
+      window.clearInterval(refreshId);
+    };
   }, []);
 
   const currentPatient = patients.find((p) => p.id === selectedPatientId) || patients[0];
