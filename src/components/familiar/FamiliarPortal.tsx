@@ -17,7 +17,6 @@ import {
   recordTypeLabel,
   shiftStatusLabel,
 } from '../../lib/api.ts';
-import { ProfileAvatar } from '../ProfileAvatar.tsx';
 import type {
   AuthProfile,
   CareRecord,
@@ -163,7 +162,7 @@ export const FamiliarPortal: React.FC<FamiliarPortalProps> = ({
                 <p className="text-xs font-medium text-[#D98BA7]">
                   Acompanhamento Familiar · {profile.fullName}
                 </p>
-                <div className="mt-2 flex items-center gap-3"><ProfileAvatar entityType="patient" entityId={currentPatient.id} name={currentPatient.full_name} photoUrl={currentPatient.photo_url} size="lg" readOnly /><h1 className="font-display text-2xl font-bold text-[#39333A]">Cuidado de {currentPatient.full_name}</h1></div>
+                <h1 className="font-display text-2xl font-bold text-[#39333A] mt-2">Cuidado de {currentPatient.full_name}</h1>
                 <p className="text-sm text-[#89818A] mt-2 leading-relaxed">
                   Acompanhe com tranquilidade os horários de chegada e saída, a evolução autorizada e os comunicados da nossa equipe.
                 </p>
