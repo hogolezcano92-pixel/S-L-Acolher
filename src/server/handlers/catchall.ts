@@ -303,7 +303,9 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       const output = enriched.map(s => {
         const a = attMap.get(s.id) ?? {};
         const link = linkMap.get(s.patient_id);
-        if (profile.role === "familiar" && !link?.can_view_schedule && !link?.can_view_attendance) return null;
+        // A permissão de presença não concede acesso à escala.
+        // Sem can_view_schedule, o familiar não recebe o plantão nem seus horários.
+        if (profile.role === "familiar" && !link?.can_view_schedule) return null;
         const canAttendance = profile.role !== "familiar" || Boolean(link?.can_view_attendance);
         return {
           ...s, patient_name: pMap.get(s.patient_id)?.full_name ?? s.patient_name,
