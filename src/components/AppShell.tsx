@@ -8,6 +8,7 @@ import {
   X,
 } from 'lucide-react';
 import { formatDateTimeBr } from '../lib/api.ts';
+import { BrandMark } from './BrandMark.tsx';
 import type { AuthProfile, NotificationItem } from '../types.ts';
 
 export interface NavItem {
@@ -65,9 +66,7 @@ export const AppShell: React.FC<AppShellProps> = ({
       <aside className="hidden lg:flex lg:w-[268px] lg:shrink-0 bg-white/95 border-r border-[#EFE4E9] flex-col justify-between sticky top-0 h-screen shadow-[4px_0_24px_rgba(73,44,57,0.025)]">
         <div className="flex flex-col min-h-0 flex-1">
           <div className="px-5 py-6 border-b border-[#F3EAF0] flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[#F7E8EE] flex items-center justify-center text-[#D98BA7] shrink-0">
-              <HeartHandshake className="w-5 h-5" />
-            </div>
+            <BrandMark className="w-10 h-10 shrink-0" />
             <div className="min-w-0">
               <div className="font-display text-base font-bold tracking-tight text-[#A64D78] truncate">
                 S&amp;L ACOLHER
@@ -129,9 +128,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             <div className="flex flex-col min-h-0 flex-1">
               <div className="px-5 py-4 border-b border-[#EFE4E9] flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-xl bg-[#F7E8EE] flex items-center justify-center text-[#D98BA7]">
-                    <HeartHandshake className="w-4 h-4" />
-                  </div>
+                  <BrandMark className="w-9 h-9 shrink-0" />
                   <div>
                     <div className="font-display text-sm font-bold text-[#A64D78]">
                       S&amp;L ACOLHER
