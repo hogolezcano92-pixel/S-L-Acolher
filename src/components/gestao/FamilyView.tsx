@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link2, Plus, ShieldAlert, ShieldCheck, X } from 'lucide-react';
 import { apiFetch } from '../../lib/api.ts';
-import { ProfileAvatar } from '../ProfileAvatar.tsx';
+import { ProfileAvatar, uploadProfilePhoto } from '../ProfileAvatar.tsx';
 import type { FamilyMember, Patient, PatientFamilyLink } from '../../types.ts';
 
 export const FamilyView: React.FC = () => {
@@ -19,6 +19,7 @@ export const FamilyView: React.FC = () => {
   const [password, setPassword] = useState('');
   const [patientId, setPatientId] = useState('');
   const [saving, setSaving] = useState(false);
+  const [pendingPhoto, setPendingPhoto] = useState<File | null>(null);
 
   const [linkModalFamily, setLinkModalFamily] = useState<FamilyMember | null>(null);
   const [linkPatientId, setLinkPatientId] = useState('');
@@ -52,7 +53,7 @@ export const FamilyView: React.FC = () => {
     setSaving(true);
     setError(null);
     try {
-      await apiFetch('/api/family-members', {
+      const created = await apiFetch<{ familyMember: FamilyMember }>('/api/family-members', {
         method: 'POST',
         body: JSON.stringify({
           fullName,
@@ -63,7 +64,9 @@ export const FamilyView: React.FC = () => {
           patientId: patientId || undefined,
         }),
       });
+      if (pendingPhoto) await uploadProfilePhoto('family', created.familyMember.id, pendingPhoto);
       setCreateOpen(false);
+      setPendingPhoto(null);
       setFullName('');
       setRelationship('');
       setPhone('');
@@ -323,6 +326,10 @@ export const FamilyView: React.FC = () => {
               </button>
             </div>
             <form onSubmit={handleCreate} className="space-y-4">
+              <div className="flex items-center gap-4 rounded-xl border border-[#EFE4E9] bg-[#FDF8FA] p-3">
+                <ProfileAvatar entityType="family" entityId="" name={fullName || 'Familiar'} size="lg" onFileSelected={setPendingPhoto} />
+                <div><div className="text-sm font-semibold text-[#39333A]">Foto de perfil</div><p className="text-xs text-[#89818A]">JPG, PNG ou WebP · até 3 MB. Você pode adicionar agora ou depois.</p></div>
+              </div>
               <div>
                 <label className="block text-xs font-medium text-[#39333A] mb-1">
                   Nome completo *
