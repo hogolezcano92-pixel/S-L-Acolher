@@ -73,9 +73,9 @@ export default async function handler(
     ] = await Promise.all([
       adminRest<PatientRow[]>("patients?select=id,full_name&status=eq.ativo"),
       adminRest<ProfessionalRow[]>("professionals?select=id&status=eq.ativo"),
-      adminRest<ShiftRow[]>(`shifts?select=id&start_at=gte.${todayStart}&start_at=lt.${tomorrowStart}&status=neq.cancelado`),
+      adminRest<ShiftRow[]>(`shifts?select=id&and=(start_at.gte.${todayStart},start_at.lt.${tomorrowStart})&status=neq.cancelado`),
       adminRest<ShiftRow[]>("shifts?select=id&status=eq.em_andamento"),
-      adminRest<ShiftRow[]>("shifts?select=id&status=eq.descoberto"),
+      adminRest<ShiftRow[]>("shifts?select=id&or=(status.eq.descoberto,professional_id.is.null)&status=neq.cancelado"),
       adminRest<ShiftRow[]>(`shifts?select=id,start_at&status=eq.agendado&professional_id=not.is.null&start_at=lte.${nowIso}`),
       adminRest<AttendanceRow[]>("shift_attendance?select=shift_id&check_in_at=not.is.null&check_out_at=is.null"),
       adminRest<IncidentRow[]>("incidents?select=id,patient_id,professional_id&status=in.(aberta,em_analise)&order=created_at.desc&limit=6"),
