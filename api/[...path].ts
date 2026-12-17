@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { Buffer } from "node:buffer";
 import { adminRest, createAuthUser, getAuthenticatedProfile, type ApiProfile } from "../src/server/supabase-api.ts";
 
 type Req = { method?: string; body?: unknown; headers: { authorization?: string }; url?: string; query?: Record<string, unknown> };
@@ -474,6 +475,97 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       const reportIncidents=incidents.filter(x=>selected(x)&&inRange(x.created_at)).map(x=>({...x,patient_name:patientMap.get(x.patient_id)??null,professional_name:proMap.get(x.professional_id)??null}));
       const reportVitals=vitalSigns.filter(x=>selected(x)&&inRange(x.created_at)).map(x=>({...x,patient_name:patientMap.get(x.patient_id)??null,professional_name:proMap.get(x.professional_id)??null}));
       return res.status(200).json({shifts:reportShifts,careRecords:reportCare,incidents:reportIncidents,vitalSigns:reportVitals});
+    }
+
+
+    // PRIVATE DOCUMENT STORAGE
+    if(route==="/documents"&&method==="GET"&&req.query?.action==="file"){
+      const id=clean(req.query?.id);
+      if(!id)return fail(res,400,"Documento não especificado.");
+      const doc=(await rows("documents",`&id=eq.${enc(id)}&limit=1`))[0];
+      if(!doc||!doc.storage_path)return fail(res,404,"Arquivo não encontrado.");
+      let allowed=profile.role==="gestao";
+      if(profile.role==="profissional"){
+        allowed=doc.category==="comunicado"||doc.professional_id===profile.professionalId;
+        if(doc.patient_id&&profile.professionalId)allowed=allowed||await professionalCanPatient(profile.professionalId,doc.patient_id);
+      }
+      if(profile.role==="familiar"&&doc.released_to_family){
+        if(doc.category==="comunicado")allowed=true;
+        else if(doc.patient_id){
+          const links=await rows("patient_family_links",`&family_member_id=eq.${enc(profile.familyMemberId!)}&patient_id=eq.${enc(doc.patient_id)}&can_view_documents=eq.true&limit=1`);
+          allowed=links.length>0;
+        }
+      }
+      if(!allowed)return fail(res,403,"Você não tem permissão para abrir este documento.");
+      const cfg=(await import("../src/server/supabase-api.ts")).supabaseConfig();
+      const fileResponse=await fetch(`${cfg.url}/storage/v1/object/sl-acolher-documents/${String(doc.storage_path).split("/").map(encodeURIComponent).join("/")}`,{
+        headers:{apikey:cfg.serviceKey,Authorization:`Bearer ${cfg.serviceKey}`}
+      });
+      if(!fileResponse.ok)return fail(res,502,"Não foi possível recuperar o arquivo do armazenamento.");
+      const bytes=Buffer.from(await fileResponse.arrayBuffer());
+      const rawRes=res as any;
+      rawRes.setHeader("Content-Type",doc.mime_type||"application/octet-stream");
+      rawRes.setHeader("Content-Disposition",`inline; filename="${encodeURIComponent(doc.file_name||"documento")}"`);
+      rawRes.setHeader("Cache-Control","private, no-store");
+      rawRes.status(200).send(bytes);
+      return;
+    }
+    if(route==="/documents"&&method==="GET"){
+      let data=await rows("documents","&order=created_at.desc");
+      if(profile.role==="profissional"){
+        data=data.filter(x=>x.category==="comunicado"||x.professional_id===profile.professionalId);
+        const patientDocs=await rows("documents","&patient_id=not.is.null");
+        for(const doc of patientDocs){
+          if(profile.professionalId&&await professionalCanPatient(profile.professionalId,doc.patient_id)&&!data.some(x=>x.id===doc.id))data.push(doc);
+        }
+      }else if(profile.role==="familiar"){
+        const links=await rows("patient_family_links",`&family_member_id=eq.${enc(profile.familyMemberId!)}&can_view_documents=eq.true`);
+        const allowed=new Set(links.map(x=>x.patient_id));
+        data=data.filter(x=>x.released_to_family&&(x.category==="comunicado"||allowed.has(x.patient_id)));
+      }
+      const [patients,pros,profiles]=await Promise.all([rows("patients",""),rows("professionals",""),rows("profiles","")]);
+      return res.status(200).json({documents:data.map(x=>({...x,patient_name:patients.find(p=>p.id===x.patient_id)?.full_name??null,professional_name:pros.find(p=>p.id===x.professional_id)?.full_name??null,uploaded_by_name:profiles.find(p=>p.id===x.uploaded_by_profile_id)?.full_name??null}))});
+    }
+    if(route==="/documents"&&method==="POST"){
+      if(!["gestao","profissional"].includes(profile.role))return fail(res,403,"Apenas a equipe pode publicar documentos.");
+      const title=clean(body.title),category=clean(body.category);
+      const allowedCategories=["documento_paciente","documento_profissional","foto_atendimento","comunicado"];
+      if(!title||!category||!allowedCategories.includes(category))return fail(res,400,"Informe título e categoria válidos.");
+      const patientId=clean(body.patientId),professionalId=clean(body.professionalId);
+      if(profile.role==="profissional"&&patientId&&(!profile.professionalId||!await professionalCanPatient(profile.professionalId,patientId)))return fail(res,403,"Você não está vinculado a este paciente.");
+      if(profile.role==="profissional"&&category==="documento_profissional"&&professionalId!==profile.professionalId)return fail(res,403,"Você só pode enviar documentos do seu próprio perfil.");
+      const fileBase64=typeof body.fileBase64==="string"?body.fileBase64:"";
+      const fileName=clean(body.fileName),mimeType=clean(body.mimeType);
+      let storagePath:string|null=null,fileSize:number|null=null;
+      if(fileBase64){
+        if(!fileName||!mimeType||!["application/pdf","image/jpeg","image/png","image/webp"].includes(mimeType))return fail(res,400,"Arquivo deve ser PDF, JPEG, PNG ou WebP.");
+        const bytes=Buffer.from(fileBase64,"base64");
+        if(bytes.length>3*1024*1024)return fail(res,413,"Para este envio, o arquivo deve ter até 3 MB.");
+        const safeName=fileName.replace(/[^a-zA-Z0-9._-]/g,"_").slice(-100)||"arquivo";
+        storagePath=`${patientId??"geral"}/${crypto.randomUUID()}-${safeName}`;
+        const cfg=(await import("../src/server/supabase-api.ts")).supabaseConfig();
+        const upload=await fetch(`${cfg.url}/storage/v1/object/sl-acolher-documents/${storagePath.split("/").map(encodeURIComponent).join("/")}`,{
+          method:"POST",headers:{apikey:cfg.serviceKey,Authorization:`Bearer ${cfg.serviceKey}`,"Content-Type":mimeType,"x-upsert":"false"},body:bytes
+        });
+        if(!upload.ok){const msg=await upload.text();throw new Error(`Falha ao enviar arquivo ao Storage: ${msg.slice(0,250)}`);}
+        fileSize=bytes.length;
+      } else if(category!=="comunicado")return fail(res,400,"Anexe um arquivo para esta categoria.");
+      const now=iso(),id=crypto.randomUUID();
+      const document={id,patient_id:patientId,professional_id:professionalId??(profile.role==="profissional"?profile.professionalId:null),
+        uploaded_by_profile_id:profile.id,category,title,description:clean(body.description),file_name:fileName,mime_type:mimeType,
+        file_size:fileSize,storage_path:storagePath,released_to_family:body.releasedToFamily===true,is_demo:false,created_at:now,updated_at:now};
+      await adminRest("documents",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify(document)});
+      await audit(profile,"DOCUMENT_UPLOADED","documents",id,title);
+      return res.status(201).json({document});
+    }
+    if(route==="/documents"&&method==="PATCH"){
+      if(profile.role!=="gestao")return fail(res,403,"Apenas a Gestão pode liberar documentos.");
+      const id=clean(req.query?.id);
+      if(!id)return fail(res,400,"Documento não especificado.");
+      const released=body.releasedToFamily===true;
+      await adminRest(`documents?id=eq.${enc(id)}`,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({released_to_family:released,updated_at:iso()})});
+      await audit(profile,released?"DOCUMENT_RELEASED":"DOCUMENT_HIDDEN","documents",id);
+      return res.status(200).json({releasedToFamily:released});
     }
 
     // NOTIFICATIONS / SETTINGS / AUDIT
