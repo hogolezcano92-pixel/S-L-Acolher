@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Edit3, Plus, Search, X } from 'lucide-react';
 import { apiFetch, categoryLabel } from '../../lib/api.ts';
+import { ProfileAvatar, uploadProfilePhoto } from '../ProfileAvatar.tsx';
 import type { Professional, ProfessionalAssignment, ProfessionalCategory } from '../../types.ts';
 
 export const ProfessionalsView: React.FC = () => {
@@ -24,6 +25,7 @@ export const ProfessionalsView: React.FC = () => {
   const [availability, setAvailability] = useState('');
   const [status, setStatus] = useState<'ativo' | 'inativo'>('ativo');
   const [saving, setSaving] = useState(false);
+  const [pendingPhoto, setPendingPhoto] = useState<File | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -48,6 +50,7 @@ export const ProfessionalsView: React.FC = () => {
 
   const openCreate = () => {
     setEditing(null);
+    setPendingPhoto(null);
     setFullName('');
     setEmail('');
     setPassword('');
@@ -62,6 +65,7 @@ export const ProfessionalsView: React.FC = () => {
 
   const openEdit = (pr: Professional) => {
     setEditing(pr);
+    setPendingPhoto(null);
     setFullName(pr.full_name);
     setEmail(pr.email);
     setPassword('');
@@ -93,7 +97,7 @@ export const ProfessionalsView: React.FC = () => {
           }),
         });
       } else {
-        await apiFetch('/api/professionals', {
+        const created = await apiFetch<{ professional: Professional }>('/api/professionals', {
           method: 'POST',
           body: JSON.stringify({
             fullName,
@@ -106,6 +110,7 @@ export const ProfessionalsView: React.FC = () => {
             availability,
           }),
         });
+        if (pendingPhoto) await uploadProfilePhoto('professional', created.professional.id, pendingPhoto);
       }
       setModalOpen(false);
       await load();
@@ -284,6 +289,10 @@ export const ProfessionalsView: React.FC = () => {
               </button>
             </div>
             <form onSubmit={handleSave} className="space-y-4">
+              <div className="flex items-center gap-4 rounded-xl border border-[#EFE4E9] bg-[#FDF8FA] p-3">
+                <ProfileAvatar entityType="professional" entityId={editing?.id ?? ''} name={fullName || 'Profissional'} photoUrl={editing?.photo_url} size="lg" onFileSelected={setPendingPhoto} />
+                <div><div className="text-sm font-semibold text-[#39333A]">Foto de perfil</div><p className="text-xs text-[#89818A]">JPG, PNG ou WebP · até 3 MB. Você pode adicionar agora ou depois.</p></div>
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-medium text-[#39333A] mb-1">
