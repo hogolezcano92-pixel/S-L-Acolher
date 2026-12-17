@@ -201,6 +201,32 @@ export const ShiftsView: React.FC = () => {
     });
   }, [shifts, shiftRange, onlyUncovered, searchTerm, patientFilter, professionalFilter, statusFilter]);
 
+  const shiftsByDay = useMemo(() => {
+    const sorted = [...visibleShifts].sort(
+      (a, b) => new Date(a.start_at).getTime() - new Date(b.start_at).getTime(),
+    );
+    return sorted.reduce<Array<{ key: string; label: string; items: Shift[] }>>((days, shift) => {
+      const date = new Date(shift.start_at);
+      const key = `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+      let day = days.find((item) => item.key === key);
+      if (!day) {
+        day = {
+          key,
+          label: date.toLocaleDateString('pt-BR', {
+            weekday: 'long',
+            day: '2-digit',
+            month: 'long',
+            year: 'numeric',
+          }),
+          items: [],
+        };
+        days.push(day);
+      }
+      day.items.push(shift);
+      return days;
+    }, []);
+  }, [visibleShifts]);
+
   const uncoveredCount = shifts.filter(
     (s) => s.status === 'descoberto' || (!s.professional_id && s.status !== 'cancelado'),
   ).length;
@@ -329,89 +355,85 @@ export const ShiftsView: React.FC = () => {
         </div>
         {(searchTerm || patientFilter || professionalFilter || statusFilter !== 'todos') && <button type="button" onClick={() => { setSearchTerm(''); setPatientFilter(''); setProfessionalFilter(''); setStatusFilter('todos'); }} className="text-xs font-medium text-[#A64D78] hover:underline">Limpar filtros</button>}
       </div>
-      {/* Shifts Table */}
-      <div className="bg-white rounded-2xl border border-[#EFE4E9] overflow-hidden">\n        <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-[#EFE4E9]"><div><h2 className="text-sm font-semibold text-[#39333A]">Programação de plantões</h2><p className="text-xs text-[#89818A] mt-0.5">{visibleShifts.length} registro(s) exibido(s)</p></div></div>
-        {visibleShifts.length === 0 ? (
+      {/* Programação de plantões */}
+      <section className="rounded-2xl border border-[#EFE4E9] bg-white overflow-hidden">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 px-5 py-4 border-b border-[#EFE4E9]">
+          <div>
+            <h2 className="text-sm font-semibold text-[#39333A]">Programação de plantões</h2>
+            <p className="text-xs text-[#89818A] mt-1">Organizada por dia e horário, do mais próximo ao mais distante.</p>
+          </div>
+          <span className="self-start sm:self-auto rounded-full bg-[#FDF3F7] px-3 py-1 text-xs font-semibold text-[#A64D78]">
+            {visibleShifts.length} {visibleShifts.length === 1 ? 'plantão' : 'plantões'}
+          </span>
+        </div>
+        {shiftsByDay.length === 0 ? (
           <div className="p-10 text-center">
-            <p className="text-sm font-medium text-[#39333A]">
-              Nenhum plantão neste período
-            </p>
-            <p className="text-xs text-[#89818A] mt-1">
-              Navegue para outro intervalo ou crie um novo plantão na escala.
-            </p>
+            <Calendar className="w-8 h-8 mx-auto text-[#D9B7C5]" />
+            <p className="mt-3 text-sm font-medium text-[#39333A]">Nenhum plantão neste período</p>
+            <p className="text-xs text-[#89818A] mt-1">Ajuste o período ou os filtros, ou cadastre um novo plantão.</p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-[#EFE4E9] text-[11px] font-medium text-[#89818A]">
-                  <th className="py-3 px-5">Paciente</th>
-                  <th className="py-3 px-4">Profissional / Substituição</th>
-                  <th className="py-3 px-4">Modelo</th>
-                  <th className="py-3 px-4">Início e Término</th>
-                  <th className="py-3 px-4">Situação</th>
-                  <th className="py-3 px-5 text-right">Ações</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#EFE4E9] text-sm">
-                {visibleShifts.map((s) => (
-                  <tr key={s.id} className="hover:bg-[#FDF8FA]/70">
-                    <td className="py-3.5 px-5 font-medium text-[#39333A]">
-                      {s.patient_name}
-                      {s.is_demo === 1 && (
-                        <span className="ml-2 text-[11px] font-normal text-[#89818A]">· Demo</span>
-                      )}
-                    </td>
-                    <td className="py-3.5 px-4 text-xs">
-                      {s.replacement_name ? (
-                        <div>
-                          <span className="font-semibold text-[#39333A]">{s.replacement_name}</span>
-                          <div className="text-[11px] text-[#89818A]">
-                            Substituindo {s.professional_name || 'titular'}
+          <div className="divide-y divide-[#F1E8EC]">
+            {shiftsByDay.map((day) => (
+              <div key={day.key} className="p-4 sm:p-5">
+                <div className="flex items-center justify-between gap-3 mb-3">
+                  <h3 className="text-xs sm:text-sm font-semibold text-[#5A4650] capitalize">{day.label}</h3>
+                  <span className="text-[11px] text-[#89818A] whitespace-nowrap">{day.items.length} {day.items.length === 1 ? 'registro' : 'registros'}</span>
+                </div>
+                <div className="space-y-3">
+                  {day.items.map((s) => (
+                    <article key={s.id} className="rounded-xl border border-[#F0E5EA] bg-[#FFFCFD] p-3 sm:p-4">
+                      <div className="flex flex-col lg:flex-row lg:items-center gap-3 lg:gap-5">
+                        <div className="flex items-center gap-3 lg:w-36 shrink-0">
+                          <div className="rounded-xl bg-[#F9EAF0] px-3 py-2 text-center min-w-[76px]">
+                            <p className="text-sm font-bold text-[#A64D78] tabular-nums">{formatTimeBr(s.start_at)}</p>
+                            <p className="text-[10px] text-[#89818A]">até {formatTimeBr(s.end_at)}</p>
+                          </div>
+                          <div className="lg:hidden min-w-0">
+                            <p className="text-sm font-semibold text-[#39333A] truncate">{s.patient_name}</p>
+                            <p className="text-[11px] text-[#89818A]">{s.shift_type}</p>
                           </div>
                         </div>
-                      ) : s.professional_name ? (
-                        <span className="text-[#39333A]">{s.professional_name}</span>
-                      ) : (
-                        <span className="text-[#8C2D41] font-semibold">Sem cobertura</span>
-                      )}
-                    </td>
-                    <td className="py-3.5 px-4 text-xs text-[#89818A] font-mono-tabular">
-                      {s.shift_type}
-                    </td>
-                    <td className="py-3.5 px-4 text-xs text-[#39333A] tabular-nums">
-                      <div>{formatDateTimeBr(s.start_at)}</div>
-                      <div className="text-[#89818A]">até {formatTimeBr(s.end_at)}</div>
-                    </td>
-                    <td className="py-3.5 px-4 text-xs font-medium">
-                      <span
-                        className={
-                          s.status === 'concluido' || s.status === 'em_andamento'
-                            ? 'text-[#1F5B3F]'
-                            : s.status === 'descoberto' || s.status === 'falta'
-                              ? 'text-[#8C2D41]'
-                              : 'text-[#89818A]'
-                        }
-                      >
-                        {shiftStatusLabel(s.status)}
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-5 text-right">
-                      <button
-                        type="button"
-                        onClick={() => openEditShift(s)}
-                        className="rounded-xl border border-[#EFE4E9] bg-white hover:bg-[#F7E8EE]/50 px-3 py-1.5 text-xs font-medium text-[#39333A] cursor-pointer"
-                      >
-                        Gerenciar
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                        <div className="hidden lg:block flex-1 min-w-0">
+                          <p className="text-sm font-semibold text-[#39333A]">{s.patient_name}</p>
+                          <p className="text-[11px] text-[#89818A] mt-0.5">{s.shift_type}{s.is_demo === 1 ? ' · Demonstração' : ''}</p>
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-[10px] uppercase tracking-wide text-[#A0969D] mb-1">Profissional responsável</p>
+                          {s.replacement_name ? (
+                            <div>
+                              <p className="text-xs font-semibold text-[#39333A]">{s.replacement_name}</p>
+                              <p className="text-[11px] text-[#89818A]">Substitui {s.professional_name || 'titular'}</p>
+                            </div>
+                          ) : s.professional_name ? (
+                            <p className="text-xs font-medium text-[#39333A]">{s.professional_name}</p>
+                          ) : (
+                            <p className="text-xs font-semibold text-[#8C2D41]">Aguardando profissional</p>
+                          )}
+                        </div>
+                        <div className="flex items-center justify-between sm:justify-start gap-3 lg:w-44 shrink-0">
+                          <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                            s.status === 'concluido' ? 'bg-[#E8F3EC] text-[#1F5B3F]'
+                              : s.status === 'em_andamento' ? 'bg-[#EAF1F8] text-[#315D83]'
+                              : s.status === 'descoberto' || s.status === 'falta' || (!s.professional_id && s.status !== 'cancelado') ? 'bg-[#FBE9EA] text-[#8C2D41]'
+                              : s.status === 'cancelado' ? 'bg-[#F0EEF0] text-[#777078]'
+                              : 'bg-[#F8F0E3] text-[#8A642B]'
+                          }`}>
+                            {shiftStatusLabel(s.status)}
+                          </span>
+                          <button type="button" onClick={() => openEditShift(s)} className="rounded-lg border border-[#EAD9E1] bg-white hover:bg-[#F9EAF0] px-3 py-2 text-xs font-semibold text-[#8F4568] cursor-pointer whitespace-nowrap">
+                            Gerenciar
+                          </button>
+                        </div>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              </div>
+            ))}
           </div>
         )}
-      </div>
+      </section>
 
       {/* Create Shift Modal */}
       {createOpen && (
