@@ -11,6 +11,7 @@ export type ApiProfile = {
   professionalCategory?: "cuidador" | "tecnico_enfermagem" | null;
   familyMemberId?: string | null;
   familyStatus?: "ativo" | "suspenso" | null;
+  photoUrl?: string | null;
 };
 
 export function supabaseConfig() {
@@ -21,6 +22,19 @@ export function supabaseConfig() {
     throw new Error("Supabase não está configurado no ambiente do servidor.");
   }
   return { url: url.replace(/\/$/, ""), anonKey, serviceKey };
+}
+
+export async function createPhotoSignedUrl(path: string): Promise<string | null> {
+  const { url, serviceKey } = supabaseConfig();
+  const response = await fetch(`${url}/storage/v1/object/sign/sl-acolher-avatars/${path.split('/').map(encodeURIComponent).join('/')}`, {
+    method: "POST",
+    headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ expiresIn: 3600 }),
+  });
+  if (!response.ok) return null;
+  const data = await response.json() as { signedURL?: string; signedUrl?: string };
+  const signed = data.signedURL ?? data.signedUrl;
+  return signed ? (signed.startsWith("http") ? signed : `${url}/storage/v1${signed}`) : null;
 }
 
 export async function adminRest<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -50,8 +64,9 @@ export async function loadApiProfile(profileId: string): Promise<ApiProfile | nu
     role: UserRole;
     status: "ativo" | "inativo";
     phone: string | null;
+    photo_path: string | null;
   }>>(
-    `profiles?select=id,email,full_name,role,status,phone&id=eq.${encodeURIComponent(profileId)}&limit=1`,
+    `profiles?select=id,email,full_name,role,status,phone,photo_path&id=eq.${encodeURIComponent(profileId)}&limit=1`,
   );
   const row = rows[0];
   if (!row || row.status !== "ativo") return null;
@@ -63,6 +78,7 @@ export async function loadApiProfile(profileId: string): Promise<ApiProfile | nu
     role: row.role,
     status: row.status,
     phone: row.phone,
+    photoUrl: row.photo_path ? await createPhotoSignedUrl(row.photo_path) : null,
   };
 
   if (row.role === "profissional") {
