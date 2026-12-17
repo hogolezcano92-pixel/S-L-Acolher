@@ -63,6 +63,37 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     if (!profile) return fail(res, 401, "Sessão não autenticada ou expirada.");
     const body = asBody(req.body);
 
+    // PROFESSIONAL / PATIENT ASSIGNMENTS
+    if (route === "/assignments" && method === "POST") {
+      if (profile.role !== "gestao") return fail(res, 403, "Apenas a Gestão pode vincular profissionais a pacientes.");
+      const professionalId = clean(body.professionalId);
+      const patientId = clean(body.patientId);
+      if (!professionalId || !patientId) return fail(res, 400, "Selecione profissional e paciente.");
+      const now = iso();
+      await adminRest("professional_patient_assignments?on_conflict=professional_id,patient_id", {
+        method: "POST",
+        headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+        body: JSON.stringify({
+          professional_id: professionalId, patient_id: patientId,
+          is_primary: body.isPrimary === true, active: true, is_demo: false, updated_at: now,
+        }),
+      });
+      await audit(profile, "ASSIGNMENT_LINKED", "professional_patient_assignments", professionalId + ":" + patientId);
+      return res.status(201).json({ ok: true });
+    }
+    if (route === "/assignments" && method === "DELETE") {
+      if (profile.role !== "gestao") return fail(res, 403, "Apenas a Gestão pode desvincular profissionais.");
+      const professionalId = clean(body.professionalId);
+      const patientId = clean(body.patientId);
+      if (!professionalId || !patientId) return fail(res, 400, "Profissional e paciente são obrigatórios.");
+      await adminRest(
+        `professional_patient_assignments?professional_id=eq.${enc(professionalId)}&patient_id=eq.${enc(patientId)}`,
+        { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ active: false, updated_at: iso() }) },
+      );
+      await audit(profile, "ASSIGNMENT_UNLINKED", "professional_patient_assignments", professionalId + ":" + patientId);
+      return res.status(200).json({ ok: true });
+    }
+
     // FAMILY ACCOUNTS AND PATIENT PERMISSIONS
     if (route === "/family-members" && method === "GET") {
       if (profile.role !== "gestao") return fail(res, 403, "Acesso não permitido.");
@@ -347,6 +378,11 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       return res.status(200).json({releasedToFamily:released});
     }
 
+    const immutableCareRecord = route.match(/^\\/care-records\\/([^/]+)$/);
+    if (immutableCareRecord && (method === "PUT" || method === "DELETE")) {
+      return fail(res, 403, "Registros de atendimento finalizados são imutáveis. Utilize uma retificação vinculada.");
+    }
+
     // VITAL SIGNS
     if (route === "/vital-signs" && method === "GET") {
       const patientFilter=clean(req.query?.patientId);
@@ -422,6 +458,33 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       const managers=await rows("profiles","&role=eq.gestao&status=eq.ativo");
       for(const manager of managers)await notify(manager.id,"gestao",patientId,"nova_ocorrencia","Nova ocorrência registrada",title);
       return res.status(201).json({incident});
+    }
+
+    const incidentMatch = route.match(/^\\/incidents\\/([^/]+)$/);
+    if (incidentMatch && method === "PATCH") {
+      if (profile.role !== "gestao") return fail(res, 403, "Apenas a Gestão pode atualizar ocorrências.");
+      const id = incidentMatch[1]!;
+      const existing = (await rows("incidents", `&id=eq.${enc(id)}&limit=1`))[0];
+      if (!existing) return fail(res, 404, "Ocorrência não encontrada.");
+      const status = ["aberta", "em_analise", "resolvida"].includes(String(body.status)) ? String(body.status) : "aberta";
+      const released = body.releasedToFamily === true;
+      await adminRest(`incidents?id=eq.${enc(id)}`, {
+        method: "PATCH", headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({ status, resolution_notes: clean(body.resolutionNotes), released_to_family: released, updated_at: iso() }),
+      });
+      if (released) {
+        const links = await rows("patient_family_links", `&patient_id=eq.${enc(existing.patient_id)}`);
+        const familyIds = links.map(x => x.family_member_id).filter(Boolean);
+        if (familyIds.length) {
+          const members = await rows("family_members", `&id=in.(${familyIds.map(enc).join(",")})&status=eq.ativo`);
+          for (const member of members) {
+            if (member.profile_id) await notify(member.profile_id, "familiar", existing.patient_id, "ocorrencia_liberada", "Atualização de ocorrência", `Há uma atualização sobre a ocorrência "${existing.title}" referente ao paciente vinculado.`);
+          }
+        }
+      }
+      await audit(profile, "INCIDENT_UPDATED", "incidents", id, `Status: ${status} · Liberado família: ${released}`);
+      const updated = (await rows("incidents", `&id=eq.${enc(id)}&limit=1`))[0];
+      return res.status(200).json({ incident: updated });
     }
 
     // HANDOVERS
@@ -558,6 +621,19 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       await audit(profile,"DOCUMENT_UPLOADED","documents",id,title);
       return res.status(201).json({document});
     }
+    const documentRelease = route.match(/^\\/documents\\/([^/]+)\\/release$/);
+    if (documentRelease && method === "PATCH") {
+      if (profile.role !== "gestao") return fail(res, 403, "Apenas a Gestão pode liberar documentos.");
+      const id = documentRelease[1]!;
+      const released = body.releasedToFamily === true;
+      await adminRest(`documents?id=eq.${enc(id)}`, {
+        method: "PATCH", headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({ released_to_family: released, updated_at: iso() }),
+      });
+      await audit(profile, released ? "DOCUMENT_RELEASED" : "DOCUMENT_HIDDEN", "documents", id);
+      return res.status(200).json({ releasedToFamily: released });
+    }
+
     if(route==="/documents"&&method==="PATCH"){
       if(profile.role!=="gestao")return fail(res,403,"Apenas a Gestão pode liberar documentos.");
       const id=clean(req.query?.id);
