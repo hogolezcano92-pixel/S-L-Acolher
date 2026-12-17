@@ -1,3 +1,4 @@
+import express from "express";
 import fs from "node:fs";
 import path from "node:path";
 import { createServer as createViteServer } from "vite";
@@ -15,7 +16,7 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), "dist");
-    app.use(expressStatic(distDir));
+    app.use(express.static(distDir));
     app.get("*", (_req, res) => {
       const indexFile = path.join(distDir, "index.html");
       if (fs.existsSync(indexFile)) res.sendFile(indexFile);
@@ -26,13 +27,6 @@ async function startServer() {
   app.listen(PORT, "0.0.0.0", () => {
     console.log(`S&L Acolher server running on http://0.0.0.0:${PORT} (Supabase API)`);
   });
-}
-
-function expressStatic(directory: string) {
-  // Lazy import avoids coupling the Vercel API function to local static serving.
-  return (req: any, res: any, next: any) => {
-    import("express").then(({ default: express }) => express.static(directory)(req, res, next)).catch(next);
-  };
 }
 
 if (process.env.VERCEL !== "1") {
