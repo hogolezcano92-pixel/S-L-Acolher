@@ -145,3 +145,17 @@ export async function createAuthUser(input: {
   }
   return data.id;
 }
+
+export async function getAuthenticatedProfile(
+  authorization: string | undefined,
+): Promise<ApiProfile | null> {
+  if (!authorization?.startsWith("Bearer ")) return null;
+  const { url, anonKey } = supabaseConfig();
+  const response = await fetch(`${url}/auth/v1/user`, {
+    headers: { apikey: anonKey, Authorization: authorization },
+  });
+  if (!response.ok) return null;
+  const user = await response.json() as { id?: string };
+  if (!user.id) return null;
+  return loadApiProfile(user.id);
+}
