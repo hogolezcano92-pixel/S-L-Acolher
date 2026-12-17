@@ -85,7 +85,7 @@ export async function fetchAuthorizedFileBlobUrl(docId: string): Promise<string>
   const request = () => {
     const headers = new Headers();
     if (sessionToken) headers.set("Authorization", `Bearer ${sessionToken}`);
-    return fetch(`/api/documents/${encodeURIComponent(docId)}/file`, { headers });
+    return fetch(`/api/documents?action=file&id=${encodeURIComponent(docId)}`, { headers });
   };
   let res = await request();
   if (res.status === 401 && sessionRefreshToken && (await refreshSession())) {
