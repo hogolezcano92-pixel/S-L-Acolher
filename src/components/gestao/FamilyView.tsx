@@ -328,7 +328,7 @@ export const FamilyView: React.FC = () => {
             <form onSubmit={handleCreate} className="space-y-4">
               <div className="flex items-center gap-4 rounded-xl border border-[#EFE4E9] bg-[#FDF8FA] p-3">
                 <ProfileAvatar entityType="family" entityId="" name={fullName || 'Familiar'} size="lg" onFileSelected={setPendingPhoto} />
-                <div><div className="text-sm font-semibold text-[#39333A]">Foto de perfil</div><p className="text-xs text-[#89818A]">JPG, PNG ou WebP · até 3 MB. Você pode adicionar agora ou depois.</p></div>
+                <div><div className="text-sm font-semibold text-[#39333A]">Foto de perfil</div><p className="text-xs text-[#89818A]">JPG, PNG ou WebP · até 3 MB. Selecione a foto antes de criar o acesso.</p></div>
               </div>
               <div>
                 <label className="block text-xs font-medium text-[#39333A] mb-1">
