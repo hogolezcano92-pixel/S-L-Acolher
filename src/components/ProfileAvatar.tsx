@@ -11,10 +11,28 @@ interface ProfileAvatarProps {
   size?: 'sm' | 'md' | 'lg';
   onUploaded?: (url: string | null) => void;
   readOnly?: boolean;
+  onFileSelected?: (file: File | null) => void;
+}
+
+
+export async function uploadProfilePhoto(entityType: AvatarEntity, entityId: string, file: File): Promise<string> {
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) throw new Error('Use uma imagem JPG, PNG ou WebP.');
+  if (file.size > 3 * 1024 * 1024) throw new Error('A imagem deve ter até 3 MB.');
+  const base64 = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '');
+    reader.onerror = () => reject(new Error('Não foi possível ler a imagem.'));
+    reader.readAsDataURL(file);
+  });
+  const result = await apiFetch<{ photoUrl: string }>('/api/profile-photo', {
+    method: 'POST',
+    body: JSON.stringify({ entityType, entityId, fileName: file.name, mimeType: file.type, fileBase64: base64 }),
+  });
+  return result.photoUrl;
 }
 
 export const ProfileAvatar: React.FC<ProfileAvatarProps> = ({
-  entityType, entityId, name, photoUrl, size = 'md', onUploaded, readOnly = false,
+  entityType, entityId, name, photoUrl, size = 'md', onUploaded, readOnly = false, onFileSelected,
 }) => {
   const inputRef = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<string | null>(photoUrl ?? null);
@@ -31,6 +49,12 @@ export const ProfileAvatar: React.FC<ProfileAvatarProps> = ({
     }
     if (file.size > 3 * 1024 * 1024) {
       setError('A imagem deve ter até 3 MB.');
+      return;
+    }
+    if (!entityId) {
+      setPreview(URL.createObjectURL(file));
+      onFileSelected?.(file);
+      if (inputRef.current) inputRef.current.value = '';
       return;
     }
     setSaving(true);
