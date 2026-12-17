@@ -68,6 +68,7 @@ export default async function handler(
     const session = await signInWithPassword(email, password);
     response.status(201).json({
       token: session.token,
+      refreshToken: session.refreshToken,
       profile,
       redirectedNotice: "Conta principal da Gestão Operacional ativada.",
     });
