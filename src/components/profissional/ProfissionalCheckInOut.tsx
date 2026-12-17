@@ -28,14 +28,48 @@ export const ProfissionalCheckInOut: React.FC<ProfissionalCheckInOutProps> = ({
   const [success, setSuccess] = useState<string | null>(null);
 
   const reverseGeocode = async (lat: number, lng: number): Promise<string> => {
-    const response = await fetch(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lng}&lang=pt`);
-    if (!response.ok) throw new Error('Não foi possível consultar o endereço.');
-    const data = await response.json();
-    const place = data?.features?.[0]?.properties;
-    if (!place) return '';
-    const street = [place.name, place.housenumber].filter(Boolean).join(', ');
-    const locality = [place.suburb, place.district, place.city, place.county, place.state, place.postcode].filter(Boolean);
-    return [...new Set([street, ...locality].filter(Boolean))].join(' — ');
+    // Primeiro provedor: BigDataCloud (endpoint público com suporte a CORS).
+    try {
+      const response = await fetch(
+        `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=pt`,
+        { signal: AbortSignal.timeout(7000) },
+      );
+      if (response.ok) {
+        const data = await response.json();
+        const street = [data.street, data.localityInfo?.informative?.find((x: any) => x.description === 'street')?.name]
+          .filter(Boolean)[0];
+        const number = data.houseNumber;
+        const city = data.city || data.locality || data.principalSubdivision;
+        const parts = [
+          [street, number].filter(Boolean).join(', '),
+          data.locality,
+          city,
+          data.principalSubdivision,
+          data.postcode,
+        ].filter(Boolean);
+        const formatted = [...new Set(parts)].join(' — ');
+        if (formatted) return formatted;
+      }
+    } catch {
+      // Tenta o segundo provedor se o primeiro estiver indisponível ou demorar.
+    }
+
+    // Provedor alternativo.
+    try {
+      const response = await fetch(
+        `https://photon.komoot.io/reverse?lat=${lat}&lon=${lng}&lang=pt`,
+        { signal: AbortSignal.timeout(7000) },
+      );
+      if (!response.ok) throw new Error('Serviço alternativo indisponível.');
+      const data = await response.json();
+      const place = data?.features?.[0]?.properties;
+      if (!place) return '';
+      const street = [place.street || place.name, place.housenumber].filter(Boolean).join(', ');
+      const locality = [place.suburb, place.district, place.city, place.county, place.state, place.postcode].filter(Boolean);
+      return [...new Set([street, ...locality].filter(Boolean))].join(' — ');
+    } catch {
+      return '';
+    }
   };
 
   const requestPointLocation = () => {
@@ -45,29 +79,33 @@ export const ProfissionalCheckInOut: React.FC<ProfissionalCheckInOutProps> = ({
       return;
     }
     setLocStatus('Obtendo localização pontual...');
+    setAddressStatus('');
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
+      async (pos) => {
         const lat = pos.coords.latitude;
         const lng = pos.coords.longitude;
         setCoords({ lat, lng });
-        setLocStatus(`GPS capturado (${lat.toFixed(4)}, ${lng.toFixed(4)}).`);
-        setAddressStatus('Convertendo coordenadas em endereço...');
-        reverseGeocode(lat, lng).then((foundAddress) => {
-          if (foundAddress) {
-            setAddress(foundAddress);
-            setAddressStatus('Endereço identificado automaticamente. Você pode corrigi-lo se necessário.');
-          } else {
-            setAddressStatus('Não foi possível identificar o endereço. Informe-o manualmente.');
-          }
-        }).catch(() => setAddressStatus('Falha ao identificar o endereço. Você pode informá-lo manualmente.'));
+        setAddress('');
+        setLocStatus(`GPS capturado (${lat.toFixed(5)}, ${lng.toFixed(5)}).`);
+        setAddressStatus('Buscando endereço em serviços de mapas...');
+        const foundAddress = await reverseGeocode(lat, lng);
+        if (foundAddress) {
+          setAddress(foundAddress);
+          setAddressStatus('Endereço identificado automaticamente. Confira e corrija se necessário.');
+        } else {
+          setAddressStatus('Não foi possível localizar o endereço automaticamente. Digite o endereço abaixo; as coordenadas GPS foram salvas.');
+        }
       },
-      () => {
+      (geoError) => {
         setCoords(null);
-        setLocStatus(
-          'Permissão de localização não concedida ou indisponível. Informe uma justificativa.',
-        );
+        const reason = geoError.code === 1
+          ? 'Permissão de localização negada. Autorize o acesso à localização nas configurações do navegador.'
+          : geoError.code === 2
+            ? 'O dispositivo não conseguiu determinar a localização. Verifique o GPS e tente novamente.'
+            : 'A localização demorou para responder. Tente novamente em local aberto.';
+        setLocStatus(reason);
       },
-      { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 },
     );
   };
 
