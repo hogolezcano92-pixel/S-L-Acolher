@@ -739,6 +739,15 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         professional_id: activeProf, patient_id: existing.patient_id, is_primary: false, active: true, updated_at: iso(),
       }) });
       await audit(profile, "SHIFT_UPDATED", "shifts", id, status);
+      const patient = (await rows("patients", `&id=eq.${enc(existing.patient_id)}&limit=1`))[0];
+      const oldProfessionalIds = [existing.replacement_professional_id, existing.professional_id].filter(Boolean);
+      const newProfessional = activeProf ? (await rows("professionals", `&id=eq.${enc(activeProf)}&limit=1`))[0] : null;
+      const oldProfessionalProfiles = oldProfessionalIds.length ? await rows("professionals", `&id=in.(${oldProfessionalIds.map(enc).join(",")})`) : [];
+      const changedMessage = `${patient?.full_name ?? "Paciente"} · ${new Date(startAt).toLocaleString("pt-BR")} · ${status === "cancelado" ? "plantão cancelado" : "escala atualizada pela Gestão"}.`;
+      if (newProfessional?.profile_id) await notify(newProfessional.profile_id, "profissional", existing.patient_id, "plantao_atualizado", "Atualização na sua escala", changedMessage);
+      for (const oldPro of oldProfessionalProfiles) {
+        if (oldPro.profile_id && oldPro.id !== activeProf) await notify(oldPro.profile_id, "profissional", existing.patient_id, "plantao_removido", "Alteração na sua escala", `O plantão de ${patient?.full_name ?? "Paciente"} foi reatribuído ou removido pela Gestão.`);
+      }
       const result = await rows("shifts", `&id=eq.${enc(id)}&limit=1`);
       return res.status(200).json({ shift: result[0] });
     }
@@ -764,6 +773,13 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       else await adminRest("shift_attendance", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify(values) });
       await adminRest(`shifts?id=eq.${enc(shiftId)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: "em_andamento", updated_at: now }) });
       await audit(profile, "SHIFT_CHECK_IN", "shift_attendance", shiftId);
+      const [managers, patient] = await Promise.all([
+        rows("profiles", "&role=eq.gestao&status=eq.ativo"),
+        rows("patients", `&id=eq.${enc(shift.patient_id)}&limit=1`),
+      ]);
+      const patientName = patient[0]?.full_name ?? "Paciente";
+      for (const manager of managers) await notify(manager.id, "gestao", shift.patient_id, "checkin_registrado", "Check-in realizado", `${profile.fullName} iniciou o plantão de ${patientName}.`);
+      await notify(profile.id, "profissional", shift.patient_id, "checkin_confirmado", "Check-in registrado", `Seu check-in para ${patientName} foi registrado com sucesso.`);
       return res.status(200).json({ checkInAt: now });
     }
     if (route === "/attendance/check-out" && method === "POST") {
@@ -788,6 +804,13 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         summary: clean(body.handoverSummary), pending_tasks: clean(body.handoverPending), medication_alerts: clean(body.handoverMeds),
       }) });
       await audit(profile, "SHIFT_CHECK_OUT", "shift_attendance", shiftId);
+      const [managers, patient] = await Promise.all([
+        rows("profiles", "&role=eq.gestao&status=eq.ativo"),
+        rows("patients", `&id=eq.${enc(shift.patient_id)}&limit=1`),
+      ]);
+      const patientName = patient[0]?.full_name ?? "Paciente";
+      for (const manager of managers) await notify(manager.id, "gestao", shift.patient_id, "checkout_registrado", "Check-out realizado", `${profile.fullName} encerrou o plantão de ${patientName}.`);
+      await notify(profile.id, "profissional", shift.patient_id, "checkout_confirmado", "Check-out registrado", `Seu check-out para ${patientName} foi registrado com sucesso.`);
       return res.status(200).json({ checkOutAt: now });
     }
 
@@ -840,6 +863,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       await audit(profile,body.parentRecordId?"CARE_RECORD_AMENDMENT":"CARE_RECORD_CREATED","care_records",id,title);
       const managers = await rows("profiles","&role=eq.gestao&status=eq.ativo");
       for (const manager of managers) await notify(manager.id,"gestao",patientId,"novo_registro","Novo registro de atendimento",`${profile.fullName} registrou "${title}" para ${pat.full_name}.`);
+      await notify(profile.id, "profissional", patientId, "registro_confirmado", "Registro salvo", `Seu registro "${title}" para ${pat.full_name} foi salvo no prontuário.`);
       return res.status(201).json({ record });
     }
     const releaseCare = route.match(/^\/care-records\/([^/]+)\/release$/);
@@ -890,6 +914,13 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         notes:clean(body.notes),released_to_family:true,is_finalized:true,is_demo:false,created_at:now,updated_at:now};
       await adminRest("vital_signs",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify(vital)});
       await audit(profile,"VITAL_SIGNS_CREATED","vital_signs",id);
+      const [managers, patient] = await Promise.all([
+        rows("profiles", "&role=eq.gestao&status=eq.ativo"),
+        rows("patients", `&id=eq.${enc(patientId)}&limit=1`),
+      ]);
+      const patientName = patient[0]?.full_name ?? "Paciente";
+      for (const manager of managers) await notify(manager.id, "gestao", patientId, "sinais_vitais_registrados", "Sinais vitais registrados", `${profile.fullName} registrou novos sinais vitais para ${patientName}.`);
+      await notify(profile.id, "profissional", patientId, "sinais_vitais_confirmados", "Sinais vitais salvos", `Os sinais vitais de ${patientName} foram salvos no prontuário.`);
       return res.status(201).json({vital});
     }
     const releaseVital=route.match(/^\/vital-signs\/([^/]+)\/release$/);
@@ -928,8 +959,20 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         released_to_family:true,is_finalized:true,is_demo:false,created_at:now,updated_at:now};
       await adminRest("incidents",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify(incident)});
       await audit(profile,"INCIDENT_CREATED","incidents",id,title);
-      const managers=await rows("profiles","&role=eq.gestao&status=eq.ativo");
-      for(const manager of managers)await notify(manager.id,"gestao",patientId,"nova_ocorrencia","Nova ocorrência registrada",title);
+      if (profile.role === "profissional") {
+        const managers=await rows("profiles","&role=eq.gestao&status=eq.ativo");
+        for(const manager of managers)await notify(manager.id,"gestao",patientId,"nova_ocorrencia","Nova ocorrência registrada",`${profile.fullName}: ${title}`);
+      } else {
+        const [assignments, shifts] = await Promise.all([
+          rows("professional_patient_assignments", `&patient_id=eq.${enc(patientId)}&active=eq.true`),
+          rows("shifts", `&patient_id=eq.${enc(patientId)}&status=neq.cancelado`),
+        ]);
+        const professionalIds = [...new Set([...assignments.map(x => x.professional_id), ...shifts.flatMap(x => [x.professional_id, x.replacement_professional_id])].filter(Boolean))];
+        if (professionalIds.length) {
+          const professionals = await rows("professionals", `&id=in.(${professionalIds.map(enc).join(",")})&status=eq.ativo`);
+          for (const professional of professionals) if (professional.profile_id) await notify(professional.profile_id, "profissional", patientId, "ocorrencia_atualizada", "Atualização sobre paciente", `A Gestão registrou uma atualização relacionada a ${pat?.full_name ?? "um paciente vinculado"}.`);
+        }
+      }
       return res.status(201).json({incident});
     }
 
@@ -984,6 +1027,12 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         summary,pending_tasks:clean(body.pendingTasks),medication_alerts:clean(body.medicationAlerts),is_finalized:true,is_demo:false,created_at:now,updated_at:now};
       await adminRest("handovers",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify(handover)});
       await audit(profile,"HANDOVER_CREATED","handovers",id);
+      const [managers, patient] = await Promise.all([
+        rows("profiles", "&role=eq.gestao&status=eq.ativo"),
+        rows("patients", `&id=eq.${enc(patientId)}&limit=1`),
+      ]);
+      for (const manager of managers) await notify(manager.id, "gestao", patientId, "passagem_plantao_registrada", "Passagem de plantão registrada", `${profile.fullName} registrou uma passagem de plantão para ${patient[0]?.full_name ?? "Paciente"}.`);
+      await notify(profile.id, "profissional", patientId, "passagem_plantao_confirmada", "Passagem de plantão salva", "Sua passagem de plantão foi registrada com sucesso.");
       return res.status(201).json({handover});
     }
 
