@@ -83,8 +83,8 @@ export default async function handler(
       adminRest<AttendanceRow[]>("shift_attendance?select=shift_id&check_in_at=not.is.null&check_out_at=is.null"),
       adminRest<IncidentRow[]>("incidents?select=id,patient_id,professional_id&status=in.(aberta,em_analise)&order=created_at.desc&limit=6"),
       adminRest<ShiftRow[]>("shifts?select=*&status=neq.cancelado&order=start_at.desc&limit=12"),
-      adminRest<ShiftRow[]>(`shifts?select=id,start_at&status=eq.agendado&professional_id=not.is.null&professional_confirmed_at=is.null&start_at=gte.${nowIso}&start_at=lte.${new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString()}`),
-      adminRest<Array<{ id: string }>>(`documents?select=id&category=eq.documento_profissional&expiration_date=not.is.null&expiration_date=lte.${new Date(now.getTime() + 30 * 86400000).toISOString()}&is_demo=eq.false`),
+      adminRest<ShiftRow[]>(`shifts?select=id,start_at&status=eq.agendado&professional_confirmed_at=is.null&or=(professional_id.not.is.null,replacement_professional_id.not.is.null)&and=(start_at.gte.${nowIso},start_at.lte.${new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString()})`),
+      adminRest<Array<{ id: string }>>(`documents?select=id&category=eq.documento_profissional&expiration_date=not.is.null&expiration_date=lte.${new Date(now.getTime() + 30 * 86400000).toISOString().slice(0, 10)}&is_demo=eq.false`),
       adminRest<ShiftRow[]>(`shifts?select=id&status=eq.concluido&end_at=gte.${new Date(now.getTime() - 7 * 86400000).toISOString()}&order=end_at.desc&limit=200`),
     ]);
 
