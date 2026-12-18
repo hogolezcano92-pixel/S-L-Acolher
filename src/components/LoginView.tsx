@@ -22,7 +22,7 @@ interface LoginViewProps {
 export const LoginView: React.FC<LoginViewProps> = ({ onAuthenticated }) => {
   const [hasAdmin, setHasAdmin] = useState<boolean | null>(null);
   const [selectedPortal, setSelectedPortal] = useState<UserRole>('gestao');
-  const [mode, setMode] = useState<'login' | 'forgot' | 'reset'>('login');
+  const [mode, setMode] = useState<'login' | 'forgot' | 'reset' | 'register-admin'>('login');
 
   // Login state
   const [email, setEmail] = useState('');
@@ -122,6 +122,44 @@ export const LoginView: React.FC<LoginViewProps> = ({ onAuthenticated }) => {
       onAuthenticated(res.profile, res.redirectedNotice);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Não foi possível entrar.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+
+  const handleAdditionalAdmin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setInfoMessage(null);
+    if (!adminName.trim() || !adminEmail.includes('@') || adminPassword.length < 8 || !bootstrapPasscode.trim()) {
+      setError('Preencha nome completo, e-mail válido, senha com pelo menos 8 caracteres e código de ativação.');
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await apiFetch<{ message: string }>('/api/auth/register-admin', {
+        method: 'POST',
+        body: JSON.stringify({
+          fullName: adminName,
+          email: adminEmail,
+          phone: adminPhone,
+          password: adminPassword,
+          bootstrapPasscode,
+        }),
+      });
+      setInfoMessage(res.message);
+      setEmail(adminEmail);
+      setPassword('');
+      setAdminName('');
+      setAdminEmail('');
+      setAdminPhone('');
+      setAdminPassword('');
+      setBootstrapPasscode('');
+      setMode('login');
+      setSelectedPortal('gestao');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível cadastrar o gestor.');
     } finally {
       setLoading(false);
     }
@@ -468,6 +506,25 @@ export const LoginView: React.FC<LoginViewProps> = ({ onAuthenticated }) => {
                     </button>
                   </form>
 
+                  <div className="mt-5 text-center">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError(null);
+                        setInfoMessage(null);
+                        setAdminName('');
+                        setAdminEmail('');
+                        setAdminPhone('');
+                        setAdminPassword('');
+                        setBootstrapPasscode('');
+                        setMode('register-admin');
+                      }}
+                      className="inline-flex items-center justify-center rounded-xl border border-[#E8C8D5] bg-white px-4 py-2.5 text-sm font-semibold text-[#A64D78] hover:bg-[#FCF4F7] transition-colors cursor-pointer"
+                    >
+                      Cadastrar gestor operacional
+                    </button>
+                  </div>
+
                   <p className="mt-5 rounded-xl bg-[#FCF7F9] border border-[#F2E7EC] px-3.5 py-3 text-xs text-[#89818A] flex items-start gap-2">
                     <ShieldCheck className="w-3.5 h-3.5 text-[#D98BA7] shrink-0" />
                     <span>
@@ -478,6 +535,46 @@ export const LoginView: React.FC<LoginViewProps> = ({ onAuthenticated }) => {
                     Primeiro acesso? A conta principal da Gestão é criada na ativação inicial. Os acessos de profissionais e familiares são cadastrados pela Gestão para manter cada vínculo protegido.
                   </p>
                 </>
+              )}
+
+              {mode === 'register-admin' && (
+                <div>
+                  <h2 className="font-display text-xl font-semibold text-[#39333A]">
+                    Cadastro de gestor operacional
+                  </h2>
+                  <p className="text-sm text-[#89818A] mt-1 mb-5 leading-relaxed">
+                    Crie um acesso individual para outro responsável pela gestão. É necessário o código de ativação fornecido pela administração do sistema.
+                  </p>
+                  {error && (
+                    <div className="mb-4 rounded-xl bg-[#F8E1E5] px-4 py-3 text-sm text-[#8C2D41]">{error}</div>
+                  )}
+                  <form onSubmit={handleAdditionalAdmin} className="space-y-4">
+                    <div>
+                      <label className="block text-xs font-medium text-[#39333A] mb-1.5">Nome completo</label>
+                      <input type="text" required value={adminName} onChange={(e) => setAdminName(e.target.value)} placeholder="Nome do gestor" className="w-full rounded-xl border border-[#EFE4E9] bg-white px-3.5 py-2.5 text-sm text-[#39333A] focus:border-[#D98BA7] focus:outline-none" />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-[#39333A] mb-1.5">E-mail</label>
+                      <input type="email" required value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)} placeholder="gestor@empresa.com.br" className="w-full rounded-xl border border-[#EFE4E9] bg-white px-3.5 py-2.5 text-sm text-[#39333A] focus:border-[#D98BA7] focus:outline-none" />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-[#39333A] mb-1.5">Telefone (opcional)</label>
+                      <input type="text" value={adminPhone} onChange={(e) => setAdminPhone(e.target.value)} placeholder="(11) 99999-0000" className="w-full rounded-xl border border-[#EFE4E9] bg-white px-3.5 py-2.5 text-sm text-[#39333A] focus:border-[#D98BA7] focus:outline-none" />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-[#39333A] mb-1.5">Senha (mínimo 8 caracteres)</label>
+                      <input type="password" required minLength={8} autoComplete="new-password" value={adminPassword} onChange={(e) => setAdminPassword(e.target.value)} placeholder="Crie uma senha forte" className="w-full rounded-xl border border-[#EFE4E9] bg-white px-3.5 py-2.5 text-sm text-[#39333A] focus:border-[#D98BA7] focus:outline-none" />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-[#39333A] mb-1.5">Código de ativação</label>
+                      <input type="password" required value={bootstrapPasscode} onChange={(e) => setBootstrapPasscode(e.target.value)} placeholder="Informe o código fornecido pela administração" className="w-full rounded-xl border border-[#EFE4E9] bg-white px-3.5 py-2.5 text-sm text-[#39333A] focus:border-[#D98BA7] focus:outline-none" />
+                    </div>
+                    <div className="flex items-center gap-3 pt-1">
+                      <button type="button" onClick={() => { setError(null); setMode('login'); }} className="flex-1 rounded-xl border border-[#EFE4E9] bg-white py-3 px-4 text-sm font-medium text-[#39333A] hover:bg-[#FDF8FA] cursor-pointer">Voltar ao login</button>
+                      <button type="submit" disabled={loading} className="flex-1 rounded-xl bg-[#D98BA7] hover:bg-[#C87493] text-white py-3 px-4 text-sm font-semibold disabled:opacity-60 cursor-pointer">{loading ? 'Cadastrando...' : 'Criar acesso'}</button>
+                    </div>
+                  </form>
+                </div>
               )}
 
               {mode === 'forgot' && (
