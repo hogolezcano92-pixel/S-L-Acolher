@@ -258,7 +258,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     if (route === "/family-members" && method === "GET") {
       if (profile.role !== "gestao") return fail(res, 403, "Acesso não permitido.");
       const [familyMembers, links, patients] = await Promise.all([
-        rows("family_members", "&order=status.asc,full_name.asc"),
+        rows("family_members", "&deleted_at=is.null&order=status.asc,full_name.asc"),
         rows("patient_family_links", ""),
         rows("patients", ""),
       ]);
@@ -317,6 +317,25 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       await audit(profile, status === "ativo" ? "FAMILY_REACTIVATED" : "FAMILY_SUSPENDED", "family_members", id, current[0].full_name);
       return res.status(200).json({ status });
     }
+    const familyRemoval = route.match(/^\\/family-members\\/([^/]+)$/);
+    if (familyRemoval && method === "DELETE") {
+      if (profile.role !== "gestao") return fail(res, 403, "Apenas a Gestão pode remover familiares.");
+      const id = familyRemoval[1]!;
+      const current = await rows("family_members", `&id=eq.${enc(id)}&deleted_at=is.null&limit=1`);
+      if (!current[0]) return fail(res, 404, "Familiar não encontrado ou já removido.");
+      const now = iso();
+      await adminRest(`family_members?id=eq.${enc(id)}&deleted_at=is.null`, {
+        method: "PATCH", headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({ status: "suspenso", deleted_at: now, updated_at: now }),
+      });
+      await adminRest(`profiles?id=eq.${enc(current[0].profile_id)}`, {
+        method: "PATCH", headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({ status: "inativo", deleted_at: now, updated_at: now }),
+      });
+      await audit(profile, "FAMILY_REMOVED", "family_members", id, String(current[0].full_name) + " — cadastro removido; vínculos e histórico preservados.");
+      return res.status(200).json({ message: "Cadastro removido. Os vínculos e históricos foram preservados." });
+    }
+
     if (route === "/family-links" && (method === "PUT" || method === "DELETE")) {
       if (profile.role !== "gestao") return fail(res, 403, "Apenas a Gestão pode gerenciar vínculos familiares.");
       const familyMemberId = clean(body.familyMemberId), patientId = clean(body.patientId);
