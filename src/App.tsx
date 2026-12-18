@@ -110,6 +110,31 @@ export default function App() {
     setRedirectNotice(null);
   };
 
+  const handleOpenNotification = (notification: NotificationItem) => {
+    const event = notification.event_type.toLowerCase();
+    const destination =
+      event.includes('ausencia') || event.includes('plantao') || event.includes('plantão') || event.includes('shift')
+        ? profile?.role === 'profissional' ? 'schedule' : 'shifts'
+        : event.includes('check') || event.includes('attendance') || event.includes('atraso') || event.includes('falta')
+          ? profile?.role === 'profissional' ? 'checkin' : 'attendance'
+          : event.includes('incidente') || event.includes('incident') || event.includes('ocorrencia')
+            ? 'incidents'
+            : event.includes('prontuario') || event.includes('registro') || event.includes('evolucao') || event.includes('care_record')
+              ? profile?.role === 'profissional' ? 'diary' : 'records'
+              : event.includes('document')
+                ? 'documents'
+                : event.includes('paciente') || event.includes('patient')
+                  ? 'patients'
+                  : event.includes('profissional') || event.includes('professional')
+                    ? 'professionals'
+                    : event.includes('famil') || event.includes('family')
+                      ? 'family'
+                      : event.includes('comunicado') || event.includes('announcement')
+                        ? 'announcements'
+                        : profile?.role === 'familiar' ? 'home' : 'dashboard';
+    setActiveTab(destination);
+  };
+
   const handleMarkRead = async (id: string) => {
     await apiFetch(`/api/notifications/${id}/read`, { method: 'PATCH' });
     setNotifications((prev) =>
@@ -142,6 +167,7 @@ export default function App() {
       notifications={notifications}
       onMarkRead={handleMarkRead}
       onMarkAllRead={handleMarkAllRead}
+      onOpenNotification={handleOpenNotification}
       onLogout={handleLogout}
     >
       {redirectNotice && (
