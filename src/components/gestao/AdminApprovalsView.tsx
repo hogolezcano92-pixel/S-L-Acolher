@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Check, Clock3, RefreshCw, ShieldCheck, X } from 'lucide-react';
 import { apiFetch, formatDateTimeBr } from '../../lib/api.ts';
 
+interface ManagerAccount { id: string; full_name: string; email: string; phone: string | null; status: 'ativo' | 'inativo'; }
+
 interface AdminRequest {
   id: string;
   profile_id: string;
@@ -14,6 +16,7 @@ interface AdminRequest {
 
 export const AdminApprovalsView: React.FC = () => {
   const [requests, setRequests] = useState<AdminRequest[]>([]);
+  const [managers, setManagers] = useState<ManagerAccount[]>([]);
   const [loading, setLoading] = useState(true);
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -23,8 +26,9 @@ export const AdminApprovalsView: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const result = await apiFetch<{ requests: AdminRequest[] }>('/api/auth/admin-requests');
+      const result = await apiFetch<{ requests: AdminRequest[]; managers: ManagerAccount[] }>('/api/auth/admin-requests');
       setRequests(result.requests ?? []);
+      setManagers(result.managers ?? []);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Não foi possível carregar as solicitações.');
     } finally {
@@ -56,6 +60,19 @@ export const AdminApprovalsView: React.FC = () => {
     }
   };
 
+  const manageManager = async (manager: ManagerAccount, action: 'block' | 'restore' | 'remove') => {
+    const message = action === 'remove' ? `Remover o gestor ${manager.full_name}? O acesso será bloqueado e o histórico será preservado.` : action === 'block' ? `Bloquear o acesso de ${manager.full_name}?` : `Reativar o acesso de ${manager.full_name}?`;
+    if (!window.confirm(message)) return;
+    setProcessingId(manager.id); setError(null); setNotice(null);
+    try {
+      const result = await apiFetch<{ message: string }>('/api/auth/admin-requests', {
+        method: action === 'remove' ? 'DELETE' : 'PATCH',
+        body: JSON.stringify(action === 'remove' ? { profileId: manager.id } : { profileId: manager.id, status: action === 'restore' ? 'ativo' : 'inativo' }),
+      });
+      setNotice(result.message); await load();
+    } catch (err) { setError(err instanceof Error ? err.message : 'Não foi possível alterar o acesso do gestor.'); }
+    finally { setProcessingId(null); }
+  };
   const pendingCount = requests.filter((item) => item.status === 'pendente').length;
 
   return (
@@ -81,6 +98,19 @@ export const AdminApprovalsView: React.FC = () => {
         <div className="rounded-2xl border border-[#EFE4E9] bg-white p-4"><p className="text-xs text-[#89818A]">Aguardando análise</p><p className="mt-1 text-2xl font-semibold text-[#A64D78] tabular-nums">{pendingCount}</p></div>
         <div className="rounded-2xl border border-[#EFE4E9] bg-white p-4"><p className="text-xs text-[#89818A]">Já analisadas</p><p className="mt-1 text-2xl font-semibold text-[#39333A] tabular-nums">{requests.length - pendingCount}</p></div>
       </div>
+
+      <section className="overflow-hidden rounded-2xl border border-[#EFE4E9] bg-white">
+        <div className="border-b border-[#EFE4E9] px-5 py-4"><h2 className="font-display text-base font-semibold text-[#39333A]">Gestores operacionais</h2><p className="mt-0.5 text-xs text-[#89818A]">Bloqueie temporariamente ou remova um gestor. O gestor principal não aparece nesta lista.</p></div>
+        {managers.length === 0 ? <p className="px-5 py-8 text-center text-sm text-[#89818A]">Nenhum gestor operacional cadastrado.</p> : <div className="divide-y divide-[#F1E8EC]">
+          {managers.map((manager) => <div key={manager.id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0"><p className="text-sm font-semibold text-[#39333A]">{manager.full_name}</p><p className="mt-1 break-all text-xs text-[#6F6870]">{manager.email}</p>{manager.phone && <p className="mt-0.5 text-xs text-[#89818A]">{manager.phone}</p>}<span className={'mt-2 inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ' + (manager.status === 'ativo' ? 'bg-[#DCEFE5] text-[#1F5B3F]' : 'bg-[#F8E1E5] text-[#8C2D41]')}>{manager.status === 'ativo' ? 'Acesso ativo' : 'Acesso bloqueado'}</span></div>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" disabled={processingId === manager.id} onClick={() => void manageManager(manager, manager.status === 'ativo' ? 'block' : 'restore')} className="rounded-xl border border-[#EFE4E9] px-3 py-2 text-xs font-semibold text-[#39333A] disabled:opacity-50">{manager.status === 'ativo' ? 'Bloquear acesso' : 'Reativar acesso'}</button>
+              <button type="button" disabled={processingId === manager.id} onClick={() => void manageManager(manager, 'remove')} className="rounded-xl border border-[#F0D7DE] px-3 py-2 text-xs font-semibold text-[#8C2D41] disabled:opacity-50">Remover gestor</button>
+            </div>
+          </div>)}
+        </div>}
+      </section>
 
       <section className="overflow-hidden rounded-2xl border border-[#EFE4E9] bg-white">
         <div className="flex items-center justify-between border-b border-[#EFE4E9] px-5 py-4">
