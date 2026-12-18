@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { formatDateTimeBr } from '../lib/api.ts';
 import { BrandMark } from './BrandMark.tsx';
+import { PushNotificationControl } from './PushNotificationControl.tsx';
 import type { AuthProfile, NotificationItem } from '../types.ts';
 
 export interface NavItem {
@@ -219,6 +220,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
+            <PushNotificationControl />
             {/* Notifications Popover Trigger */}
             <div className="relative">
               <button
