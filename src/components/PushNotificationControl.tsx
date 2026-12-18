@@ -37,19 +37,24 @@ export const PushNotificationControl: React.FC = () => {
       if (isIosDevice() && !isInstalledPwa()) {
         throw new Error('No iPhone, primeiro adicione o S&L Acolher à Tela de Início e abra pelo ícone.');
       }
-      const registration = await navigator.serviceWorker.register('/sw.js');
-      await navigator.serviceWorker.ready;
-      const current = await registration.pushManager.getSubscription();
-      if (current && enabled) {
-        await apiFetch('/api/push/unsubscribe', { method: 'POST', body: JSON.stringify({ endpoint: current.endpoint }) });
-        await current.unsubscribe();
-        setEnabled(false);
-        setHint('Notificações desativadas neste aparelho.');
-        return;
+      if (enabled) {
+        const existingRegistration = await navigator.serviceWorker.getRegistration('/');
+        const existingSubscription = await existingRegistration?.pushManager.getSubscription();
+        if (existingSubscription) {
+          await apiFetch('/api/push/unsubscribe', { method: 'POST', body: JSON.stringify({ endpoint: existingSubscription.endpoint }) });
+          await existingSubscription.unsubscribe();
+          setEnabled(false);
+          setHint('Notificações desativadas neste aparelho.');
+          return;
+        }
       }
+      // No iOS, a solicitação de permissão precisa acontecer diretamente no gesto do usuário.
       let permission = Notification.permission;
       if (permission !== 'granted') permission = await Notification.requestPermission();
       if (permission !== 'granted') throw new Error('A permissão foi negada. Ative as notificações nas configurações do aparelho.');
+      const registration = await navigator.serviceWorker.register('/sw.js');
+      await navigator.serviceWorker.ready;
+      const current = await registration.pushManager.getSubscription();
       const { publicKey } = await apiFetch<{ publicKey: string }>('/api/push/public-key');
       const subscription = current || await registration.pushManager.subscribe({
         userVisibleOnly: true,
