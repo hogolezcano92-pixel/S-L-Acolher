@@ -57,6 +57,12 @@ export default async function handler(
       role: "gestao",
     });
 
+    await adminRest(`profiles?id=eq.${encodeURIComponent(userId)}`, {
+      method: "PATCH",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({ is_primary_admin: true, updated_at: new Date().toISOString() }),
+    });
+
     const profile = await loadApiProfile(userId);
     if (!profile) {
       response.status(500).json({
