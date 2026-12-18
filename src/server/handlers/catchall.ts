@@ -1146,6 +1146,26 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         file_size:fileSize,storage_path:storagePath,expiration_date:expirationDate||null,released_to_family:body.releasedToFamily===true,is_demo:false,created_at:now,updated_at:now};
       await adminRest("documents",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify(document)});
       await audit(profile,"DOCUMENT_UPLOADED","documents",id,title);
+      if (profile.role === "gestao") {
+        if (category === "comunicado") {
+          const professionals = await rows("professionals", "&status=eq.ativo");
+          const profileIds = [...new Set(professionals.map(x => x.profile_id).filter(Boolean))];
+          for (const profileId of profileIds) await notify(profileId, "profissional", patientId, "novo_comunicado", "Novo comunicado da Gestão", title);
+        } else if (category === "documento_profissional" && professionalId) {
+          const professional = (await rows("professionals", `&id=eq.${enc(professionalId)}&limit=1`))[0];
+          if (professional?.profile_id) await notify(professional.profile_id, "profissional", patientId, "documento_disponivel", "Documento atualizado", title);
+        } else if (patientId) {
+          const [assignments, shifts] = await Promise.all([
+            rows("professional_patient_assignments", `&patient_id=eq.${enc(patientId)}&active=eq.true`),
+            rows("shifts", `&patient_id=eq.${enc(patientId)}&status=neq.cancelado`),
+          ]);
+          const ids = [...new Set([...assignments.map(x => x.professional_id), ...shifts.flatMap(x => [x.professional_id, x.replacement_professional_id])].filter(Boolean))];
+          if (ids.length) {
+            const professionals = await rows("professionals", `&id=in.(${ids.map(enc).join(",")})&status=eq.ativo`);
+            for (const professional of professionals) if (professional.profile_id) await notify(professional.profile_id, "profissional", patientId, "documento_paciente_atualizado", "Documento de paciente atualizado", title);
+          }
+        }
+      }
       return res.status(201).json({document});
     }
     const documentReleaseId = path[0] === "documents" && path.length === 3 && path[2] === "release" ? path[1] : null;
