@@ -46,7 +46,7 @@ export default async function handler(
   request: ApiRequest,
   response: ApiResponse,
 ): Promise<void> {
-  if (request.method !== "GET" && request.method !== "PATCH") {
+  if (request.method !== "GET" && request.method !== "PATCH" && request.method !== "DELETE") {
     response.status(405).json({ error: "Método não permitido." });
     return;
   }
@@ -59,14 +59,34 @@ export default async function handler(
     }
 
     if (request.method === "GET") {
-      const requests = await adminRest<RegistrationRequest[]>(
-        "admin_registration_requests?select=id,profile_id,full_name,email,phone,status,created_at&order=created_at.desc",
-      );
-      response.status(200).json({ requests });
+      const [requests, managerRows] = await Promise.all([
+        adminRest<RegistrationRequest[]>("admin_registration_requests?select=id,profile_id,full_name,email,phone,status,created_at&order=created_at.desc"),
+        adminRest<Array<{id:string;full_name:string;email:string;phone:string|null;status:string;is_primary_admin:boolean}>>("profiles?select=id,full_name,email,phone,status,is_primary_admin&role=eq.gestao&deleted_at=is.null&order=full_name.asc"),
+      ]);
+      response.status(200).json({ requests, managers: managerRows.filter((item) => !item.is_primary_admin) });
       return;
     }
 
     const body = (request.body ?? {}) as Record<string, unknown>;
+    const profileId = typeof body.profileId === "string" ? body.profileId : "";
+    if (request.method === "PATCH" || request.method === "DELETE") {
+      if (!profileId) { response.status(400).json({ error: "Identificador do gestor ausente." }); return; }
+      const managers = await adminRest<Array<{id:string;full_name:string;is_primary_admin:boolean;deleted_at:string|null}>>("profiles?select=id,full_name,is_primary_admin,deleted_at&id=eq." + encodeURIComponent(profileId) + "&role=eq.gestao&limit=1");
+      const manager = managers[0];
+      if (!manager || manager.deleted_at) { response.status(404).json({ error: "Gestor não encontrado ou já removido." }); return; }
+      if (manager.is_primary_admin || manager.id === actor.id) { response.status(403).json({ error: "O gestor principal e a própria conta não podem ser bloqueados ou removidos por esta área." }); return; }
+      const now = new Date().toISOString();
+      if (request.method === "DELETE") {
+        await adminRest("profiles?id=eq." + encodeURIComponent(profileId) + "&deleted_at=is.null", { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: "inativo", deleted_at: now, updated_at: now }) });
+      } else {
+        const status = body.status === "ativo" ? "ativo" : body.status === "inativo" ? "inativo" : null;
+        if (!status) { response.status(400).json({ error: "Informe se o acesso deve ficar ativo ou bloqueado." }); return; }
+        await adminRest("profiles?id=eq." + encodeURIComponent(profileId) + "&deleted_at=is.null", { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status, updated_at: now }) });
+      }
+      await adminRest("audit_logs", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ actor_profile_id: actor.id, actor_name: actor.fullName, actor_role: "gestao", action: request.method === "DELETE" ? "GESTOR_REMOVIDO" : body.status === "ativo" ? "GESTOR_ACESSO_LIBERADO" : "GESTOR_ACESSO_BLOQUEADO", entity_type: "profiles", entity_id: profileId, details: manager.full_name + " — " + (request.method === "DELETE" ? "cadastro removido com histórico preservado" : body.status === "ativo" ? "acesso reativado" : "acesso bloqueado") + "." }) });
+      response.status(200).json({ message: request.method === "DELETE" ? "Gestor removido. O histórico de auditoria foi preservado." : body.status === "ativo" ? "Acesso do gestor reativado." : "Acesso do gestor bloqueado." });
+      return;
+    }
     const requestId = typeof body.requestId === "string" ? body.requestId : "";
     const decision = body.decision;
     if (!requestId || (decision !== "aprovado" && decision !== "rejeitado")) {
