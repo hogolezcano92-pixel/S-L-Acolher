@@ -252,6 +252,7 @@ export interface DocumentItem {
     | 'comunicado';
   title: string;
   description: string | null;
+  expiration_date?: string | null;
   file_name: string | null;
   mime_type: string | null;
   file_size: number | null;
