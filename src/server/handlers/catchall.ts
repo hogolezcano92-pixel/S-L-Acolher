@@ -826,20 +826,24 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     if (route === "/settings/purge-staff-family" && method === "POST") {
       if (profile.role !== "gestao" || profile.status !== "ativo") return fail(res, 403, "Apenas um gestor ativo pode executar esta operação.");
       if (body.confirmation !== "APAGAR TUDO") return fail(res, 400, "Digite APAGAR TUDO para confirmar a exclusão.");
-      const result = await adminRest<{ profiles_deleted: number; clinical_history_deleted: boolean; storage_paths?: string[] }>(
+      const result = await adminRest<{ profiles_deleted: number; clinical_history_deleted: boolean; document_paths?: string[]; avatar_paths?: string[] }>(
         "rpc/purge_staff_family_history",
         { method: "POST", body: JSON.stringify({ p_actor_profile_id: profile.id }) },
       );
       let storageWarning: string | null = null;
-      const paths = Array.isArray(result.storage_paths) ? result.storage_paths : [];
-      if (paths.length) {
-        const cfg = supabaseConfig();
-        const storageResponse = await fetch(`${cfg.url}/storage/v1/object/sl-acolher-documents`, {
+      const cfg = supabaseConfig();
+      const storageGroups = [
+        { bucket: "sl-acolher-documents", paths: Array.isArray(result.document_paths) ? result.document_paths : [] },
+        { bucket: "sl-acolher-avatars", paths: Array.isArray(result.avatar_paths) ? result.avatar_paths : [] },
+      ];
+      for (const group of storageGroups) {
+        if (!group.paths.length) continue;
+        const storageResponse = await fetch(`${cfg.url}/storage/v1/object/${group.bucket}`, {
           method: "DELETE",
           headers: { apikey: cfg.serviceKey, Authorization: `Bearer ${cfg.serviceKey}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ prefixes: paths }),
+          body: JSON.stringify({ prefixes: group.paths }),
         });
-        if (!storageResponse.ok) storageWarning = "Os registros foram removidos, mas alguns arquivos do armazenamento precisam de verificação manual.";
+        if (!storageResponse.ok) storageWarning = "Os registros do banco foram removidos, mas alguns arquivos do armazenamento precisam de verificação manual.";
       }
       await audit(profile, "GLOBAL_STAFF_FAMILY_PURGE_COMPLETED", "system", "staff-family-history", "Cadastros, vínculos, histórico clínico e arquivos associados removidos.");
       return res.status(200).json({
