@@ -24,6 +24,7 @@ export const SettingsView: React.FC = () => {
         apiFetch<{ settings: Record<string, string> }>('/api/settings'),
         apiFetch<{ logs: AuditLog[] }>('/api/audit-logs'),
         apiFetch<{ hasDemoData: boolean }>('/api/auth/status'),
+        apiFetch<{ preview: Record<string, number> }>('/api/settings/purge-preview'),
       ]);
       setSettings(setRes.settings);
       setAuditLogs(logRes.logs);
