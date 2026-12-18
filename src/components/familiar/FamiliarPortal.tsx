@@ -164,7 +164,7 @@ export const FamiliarPortal: React.FC<FamiliarPortalProps> = ({
                 </p>
                 <h1 className="font-display text-2xl font-bold text-[#39333A] mt-2">Cuidado de {currentPatient.full_name}</h1>
                 <p className="text-sm text-[#89818A] mt-2 leading-relaxed">
-                  Acompanhe com tranquilidade os horários de chegada e saída, a evolução autorizada e os comunicados da nossa equipe.
+                  Acompanhe com tranquilidade os horários de chegada e saída, os registros concluídos e os comunicados da nossa equipe.
                 </p>
               </div>
 
@@ -214,7 +214,7 @@ export const FamiliarPortal: React.FC<FamiliarPortalProps> = ({
               onClick={() => onNavigate('records')}
               className="bg-white rounded-2xl border border-[#EFE4E9] hover:border-[#D98BA7] p-5 text-left cursor-pointer"
             >
-              <div className="text-xs text-[#89818A]">Registros liberados</div>
+              <div className="text-xs text-[#89818A]">Registros concluídos</div>
               <div className="mt-2 font-display text-2xl font-bold text-[#39333A] tabular-nums">
                 {patRecords.length}
               </div>
@@ -224,7 +224,7 @@ export const FamiliarPortal: React.FC<FamiliarPortalProps> = ({
               onClick={() => onNavigate('vitals')}
               className="bg-white rounded-2xl border border-[#EFE4E9] hover:border-[#D98BA7] p-5 text-left cursor-pointer"
             >
-              <div className="text-xs text-[#89818A]">Sinais vitais autorizados</div>
+              <div className="text-xs text-[#89818A]">Sinais vitais registrados</div>
               <div className="mt-2 font-display text-2xl font-bold text-[#39333A] tabular-nums">
                 {patVitals.length}
               </div>
@@ -303,7 +303,7 @@ export const FamiliarPortal: React.FC<FamiliarPortalProps> = ({
             <div className="bg-white rounded-2xl border border-[#EFE4E9] divide-y divide-[#EFE4E9]">
               {patRecords.length === 0 ? (
                 <div className="p-8 text-center text-sm text-[#89818A]">
-                  Nenhum registro liberado para visualização até o momento.
+                  Nenhum registro finalizado disponível até o momento.
                 </div>
               ) : (
                 patRecords.map((r) => (
@@ -337,7 +337,7 @@ export const FamiliarPortal: React.FC<FamiliarPortalProps> = ({
             <div className="bg-white rounded-2xl border border-[#EFE4E9] divide-y divide-[#EFE4E9]">
               {patVitals.length === 0 ? (
                 <div className="p-8 text-center text-sm text-[#89818A]">
-                  Nenhum sinal vital liberado no momento.
+                  Nenhum sinal vital finalizado no momento.
                 </div>
               ) : (
                 patVitals.map((v) => (
@@ -366,7 +366,7 @@ export const FamiliarPortal: React.FC<FamiliarPortalProps> = ({
         <div className="space-y-4">
           <h1 className="font-display text-2xl font-bold text-[#39333A] flex items-center gap-2">
             <AlertTriangle className="w-5 h-5 text-[#D98BA7]" />
-            Ocorrências Disponibilizadas
+            Ocorrências Registradas
           </h1>
           {false ? (
             <div className="bg-white rounded-2xl border border-[#EFE4E9] p-8 text-center text-sm text-[#89818A]">
