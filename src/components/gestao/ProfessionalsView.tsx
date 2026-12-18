@@ -34,12 +34,15 @@ export const ProfessionalsView: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await apiFetch<{
-        professionals: Professional[];
-        assignments: ProfessionalAssignment[];
-      }>('/api/professionals');
+      const [res, shiftRes, documentRes] = await Promise.all([
+        apiFetch<{ professionals: Professional[]; assignments: ProfessionalAssignment[] }>('/api/professionals'),
+        apiFetch<{ shifts: Shift[] }>('/api/shifts').catch(() => ({ shifts: [] as Shift[] })),
+        apiFetch<{ documents: DocumentItem[] }>('/api/documents').catch(() => ({ documents: [] as DocumentItem[] })),
+      ]);
       setProfessionals(res.professionals);
       setAssignments(res.assignments);
+      setShifts(shiftRes.shifts);
+      setDocuments(documentRes.documents);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao carregar profissionais.');
     } finally {
