@@ -7,6 +7,7 @@ import me from "../api/auth/me.ts";
 import refresh from "../api/auth/refresh.ts";
 import resetPassword from "../api/auth/reset-password.ts";
 import status from "../api/auth/status.ts";
+import adminRequests from "../api/auth/admin-requests.ts";
 
 type ApiResponse = {
   status(code: number): ApiResponse;
@@ -31,6 +32,7 @@ const handlers: Record<string, Handler> = {
   "reset-password": resetPassword as Handler,
   "register-admin": registerAdmin as Handler,
   status: status as Handler,
+  "admin-requests": adminRequests as Handler,
 };
 
 export default async function handler(request: ApiRequest, response: ApiResponse): Promise<void> {
