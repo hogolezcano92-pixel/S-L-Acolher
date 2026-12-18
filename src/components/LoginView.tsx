@@ -132,8 +132,8 @@ export const LoginView: React.FC<LoginViewProps> = ({ onAuthenticated }) => {
     e.preventDefault();
     setError(null);
     setInfoMessage(null);
-    if (!adminName.trim() || !adminEmail.includes('@') || adminPassword.length < 8 || !bootstrapPasscode.trim()) {
-      setError('Preencha nome completo, e-mail válido, senha com pelo menos 8 caracteres e código de ativação.');
+    if (!adminName.trim() || !adminEmail.includes('@') || adminPassword.length < 8) {
+      setError('Preencha nome completo, e-mail válido e senha com pelo menos 8 caracteres.');
       return;
     }
     setLoading(true);
@@ -145,7 +145,6 @@ export const LoginView: React.FC<LoginViewProps> = ({ onAuthenticated }) => {
           email: adminEmail,
           phone: adminPhone,
           password: adminPassword,
-          bootstrapPasscode,
         }),
       });
       setInfoMessage(res.message);
@@ -543,7 +542,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onAuthenticated }) => {
                     Cadastro de gestor operacional
                   </h2>
                   <p className="text-sm text-[#89818A] mt-1 mb-5 leading-relaxed">
-                    Crie um acesso individual para outro responsável pela gestão. É necessário o código de ativação fornecido pela administração do sistema.
+                    Solicite seu acesso individual à gestão. O gestor principal analisará o cadastro antes de liberar a entrada no sistema.
                   </p>
                   {error && (
                     <div className="mb-4 rounded-xl bg-[#F8E1E5] px-4 py-3 text-sm text-[#8C2D41]">{error}</div>
@@ -565,13 +564,9 @@ export const LoginView: React.FC<LoginViewProps> = ({ onAuthenticated }) => {
                       <label className="block text-xs font-medium text-[#39333A] mb-1.5">Senha (mínimo 8 caracteres)</label>
                       <input type="password" required minLength={8} autoComplete="new-password" value={adminPassword} onChange={(e) => setAdminPassword(e.target.value)} placeholder="Crie uma senha forte" className="w-full rounded-xl border border-[#EFE4E9] bg-white px-3.5 py-2.5 text-sm text-[#39333A] focus:border-[#D98BA7] focus:outline-none" />
                     </div>
-                    <div>
-                      <label className="block text-xs font-medium text-[#39333A] mb-1.5">Código de ativação</label>
-                      <input type="password" required value={bootstrapPasscode} onChange={(e) => setBootstrapPasscode(e.target.value)} placeholder="Informe o código fornecido pela administração" className="w-full rounded-xl border border-[#EFE4E9] bg-white px-3.5 py-2.5 text-sm text-[#39333A] focus:border-[#D98BA7] focus:outline-none" />
-                    </div>
                     <div className="flex items-center gap-3 pt-1">
                       <button type="button" onClick={() => { setError(null); setMode('login'); }} className="flex-1 rounded-xl border border-[#EFE4E9] bg-white py-3 px-4 text-sm font-medium text-[#39333A] hover:bg-[#FDF8FA] cursor-pointer">Voltar ao login</button>
-                      <button type="submit" disabled={loading} className="flex-1 rounded-xl bg-[#D98BA7] hover:bg-[#C87493] text-white py-3 px-4 text-sm font-semibold disabled:opacity-60 cursor-pointer">{loading ? 'Cadastrando...' : 'Criar acesso'}</button>
+                      <button type="submit" disabled={loading} className="flex-1 rounded-xl bg-[#D98BA7] hover:bg-[#C87493] text-white py-3 px-4 text-sm font-semibold disabled:opacity-60 cursor-pointer">{loading ? 'Enviando solicitação...' : 'Solicitar acesso'}</button>
                     </div>
                   </form>
                 </div>
