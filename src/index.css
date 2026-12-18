@@ -236,8 +236,7 @@
 }
 
 @keyframes sl-login-intro {
-  0% { opacity: 0; }
-  12% { opacity: 1; }
+  0% { opacity: 1; }
   88% { opacity: 1; }
   100% { opacity: 0; }
 }
