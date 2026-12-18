@@ -49,7 +49,7 @@ async function scanUncoveredShiftAlerts(manager: ApiProfile) {
   // O lembrete é enviado uma única vez; a confirmação é registrada pelo próprio profissional.
   const professionalById = new Map(professionals.map(item => [item.id, item]));
   for (const shift of shifts) {
-    if (shift.is_demo === true || shift.status !== "agendado" || shift.professional_confirmed_at || shift.professional_confirmation_requested_at) continue;
+    if (shift.is_demo || shift.status !== "agendado" || shift.professional_confirmed_at || shift.professional_confirmation_requested_at) continue;
     const start = new Date(shift.start_at);
     if (start <= now || start.getTime() > now.getTime() + 24 * 60 * 60 * 1000) continue;
     const assignedId = shift.replacement_professional_id || shift.professional_id;
