@@ -278,7 +278,15 @@ export const FamiliarPortal: React.FC<FamiliarPortalProps> = ({
                         </div>
                       )}
                     </div>
-                    <span className="text-xs font-medium text-[#1F5B3F]">
+                    <span className={`text-xs font-semibold ${
+                      s.status === 'concluido' || s.status === 'em_andamento'
+                        ? 'text-[#1F5B3F]'
+                        : s.status === 'falta' || s.status === 'descoberto'
+                          ? 'text-[#8C2D41]'
+                          : s.status === 'cancelado'
+                            ? 'text-[#777078]'
+                            : 'text-[#8A642B]'
+                    }`}>
                       {shiftStatusLabel(s.status)}
                     </span>
                   </div>

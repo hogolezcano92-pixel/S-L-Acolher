@@ -730,7 +730,17 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         const conflicts = await rows("shifts", `&id=neq.${enc(id)}&or=(professional_id.eq.${enc(activeProf)},replacement_professional_id.eq.${enc(activeProf)})&status=neq.cancelado&start_at=lt.${enc(endAt)}&end_at=gt.${enc(startAt)}`);
         if (conflicts.length) return fail(res, 409, "Conflito de horário detectado com outro plantão.");
       }
-      const status = clean(body.status) ?? (activeProf ? "agendado" : "descoberto");
+      const requestedStatus = clean(body.status) ?? existing.status ?? (activeProf ? "agendado" : "descoberto");
+      const allowedStatuses = ["agendado", "em_andamento", "concluido", "descoberto", "falta", "substituido", "cancelado"];
+      if (!allowedStatuses.includes(String(requestedStatus))) return fail(res, 400, "Situação de plantão inválida.");
+      if (existing.status === "concluido" && requestedStatus !== "concluido") return fail(res, 409, "Um plantão concluído pelo check-out não pode ser reaberto por esta tela.");
+      if (requestedStatus === "em_andamento" || requestedStatus === "concluido") {
+        const attendance = (await rows("shift_attendance", `&shift_id=eq.${enc(id)}&limit=1`))[0];
+        if (!attendance?.check_in_at) return fail(res, 409, "O plantão só pode avançar após um check-in registrado pelo profissional.");
+        if (requestedStatus === "concluido" && !attendance.check_out_at) return fail(res, 409, "O plantão só pode ser concluído após o check-out registrado pelo profissional.");
+        if (requestedStatus === "em_andamento" && attendance.check_out_at) return fail(res, 409, "Este plantão já possui check-out registrado.");
+      }
+      const status = String(requestedStatus);
       await adminRest(`shifts?id=eq.${enc(id)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
         professional_id: professionalId, replacement_professional_id: replacementId, start_at: startAt, end_at: endAt,
         status, notes: body.notes !== undefined ? clean(body.notes) : existing.notes, updated_at: iso(),
@@ -789,6 +799,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       const shift = (await rows("shifts", `&id=eq.${enc(shiftId)}&or=(professional_id.eq.${enc(profile.professionalId)},replacement_professional_id.eq.${enc(profile.professionalId)})&limit=1`))[0];
       if (!shift) return fail(res, 404, "Plantão não encontrado ou não atribuído a você.");
       const att = (await rows("shift_attendance", `&shift_id=eq.${enc(shiftId)}&limit=1`))[0];
+      if (shift.status !== "em_andamento") return fail(res, 409, "O check-out só pode ser registrado em um plantão que esteja em andamento. Plantões cancelados, descobertos ou marcados como falta não podem ser concluídos.");
       if (!att?.check_in_at) return fail(res, 400, "É necessário realizar o check-in antes do check-out.");
       if (att.check_out_at) return fail(res, 409, "Check-out já registrado para este plantão.");
       const now = iso(), hasCoords = typeof body.lat === "number" && typeof body.lng === "number";

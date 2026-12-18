@@ -974,19 +974,28 @@ export const ShiftsView: React.FC = () => {
                 <label className="block text-xs font-medium text-[#39333A] mb-1">
                   Situação do plantão
                 </label>
-                <select
-                  value={editStatus}
-                  onChange={(e) => setEditStatus(e.target.value as ShiftStatus)}
-                  className="w-full rounded-xl border border-[#EFE4E9] px-3.5 py-2 text-sm focus:border-[#D98BA7] focus:outline-none"
-                >
-                  <option value="agendado">Agendado</option>
-                  <option value="em_andamento">Em andamento</option>
-                  <option value="concluido">Concluído</option>
-                  <option value="descoberto">Sem cobertura</option>
-                  <option value="substituido">Substituído</option>
-                  <option value="falta">Falta registrada</option>
-                  <option value="cancelado">Cancelado</option>
-                </select>
+                {['em_andamento', 'concluido'].includes(editingShift.status) ? (
+                  <div className="rounded-xl border border-[#EFE4E9] bg-[#FDF8FA] px-3.5 py-2.5 text-sm text-[#39333A]">
+                    {shiftStatusLabel(editingShift.status)}
+                    <p className="mt-1 text-[11px] text-[#89818A]">
+                      {editingShift.status === 'concluido'
+                        ? 'Conclusão registrada automaticamente após check-in e check-out.'
+                        : 'Situação controlada pelo registro de check-in e check-out.'}
+                    </p>
+                  </div>
+                ) : (
+                  <select
+                    value={editStatus}
+                    onChange={(e) => setEditStatus(e.target.value as ShiftStatus)}
+                    className="w-full rounded-xl border border-[#EFE4E9] px-3.5 py-2 text-sm focus:border-[#D98BA7] focus:outline-none"
+                  >
+                    <option value="agendado">Agendado</option>
+                    <option value="descoberto">Sem cobertura</option>
+                    <option value="substituido">Substituído</option>
+                    <option value="falta">Falta registrada</option>
+                    <option value="cancelado">Cancelado</option>
+                  </select>
+                )}
               </div>
               <div>
                 <label className="block text-xs font-medium text-[#39333A] mb-1">
