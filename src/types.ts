@@ -136,6 +136,8 @@ export interface Shift {
   start_at: string;
   end_at: string;
   status: ShiftStatus;
+  professional_confirmed_at?: string | null;
+  professional_confirmation_requested_at?: string | null;
   notes: string | null;
   absence_request?: {
     id: string;
