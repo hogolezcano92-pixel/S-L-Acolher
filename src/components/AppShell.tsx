@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   Bell,
   CheckCheck,
+  ChevronLeft,
   LogOut,
   Menu,
   X,
@@ -22,6 +23,8 @@ interface AppShellProps {
   navItems: NavItem[];
   activeTab: string;
   onSelectTab: (id: string) => void;
+  onBack: () => void;
+  showBackButton: boolean;
   notifications: NotificationItem[];
   onMarkRead: (id: string) => void;
   onMarkAllRead: () => void;
@@ -35,6 +38,8 @@ export const AppShell: React.FC<AppShellProps> = ({
   navItems,
   activeTab,
   onSelectTab,
+  onBack,
+  showBackButton,
   notifications,
   onMarkRead,
   onMarkAllRead,
@@ -206,6 +211,17 @@ export const AppShell: React.FC<AppShellProps> = ({
             >
               <Menu className="w-5 h-5" />
             </button>
+            {showBackButton && (
+              <button
+                type="button"
+                onClick={onBack}
+                aria-label="Voltar à área anterior"
+                title="Voltar"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#EFE4E9] bg-white text-[#89818A] transition-colors hover:bg-[#FDF8FA] hover:text-[#39333A] cursor-pointer"
+              >
+                <ChevronLeft className="h-5 w-5" />
+              </button>
+            )}
             <div className="flex items-center gap-2 text-sm min-w-0">
               <span className="text-[#89818A] hidden sm:inline whitespace-nowrap">
                 {roleLabel}
