@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Edit3, Plus, Search, X, ChevronDown, CalendarDays, FileText, AlertCircle } from 'lucide-react';
+import { Edit3, Plus, Search, X, ChevronDown, CalendarDays, FileText, AlertCircle, Trash2 } from 'lucide-react';
 import { apiFetch, categoryLabel } from '../../lib/api.ts';
 import { ProfileAvatar, uploadProfilePhoto } from '../ProfileAvatar.tsx';
 import type { Professional, ProfessionalAssignment, ProfessionalCategory, Shift, DocumentItem } from '../../types.ts';
@@ -127,6 +127,16 @@ export const ProfessionalsView: React.FC = () => {
     }
   };
 
+  const handleRemove = async (pr: Professional) => {
+    if (!window.confirm(`Remover o cadastro de ${pr.full_name}? O acesso será bloqueado, mas escalas e registros assistenciais serão preservados.`)) return;
+    setError(null);
+    try {
+      await apiFetch(`/api/professionals?id=${encodeURIComponent(pr.id)}`, { method: 'DELETE' });
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível remover o profissional.');
+    }
+  };
   const filtered = professionals.filter((p) => {
     if (categoryFilter !== 'todos' && p.category !== categoryFilter) return false;
     if (!search.trim()) return true;
@@ -278,6 +288,9 @@ export const ProfessionalsView: React.FC = () => {
                     </button>
                     <button type="button" onClick={() => openEdit(pr)} className="flex items-center gap-1.5 rounded-xl border border-[#EFE4E9] bg-white hover:bg-[#FDF8FA] px-3 py-2 text-xs font-medium text-[#39333A] cursor-pointer">
                       <Edit3 className="w-3.5 h-3.5" /> Editar
+                    </button>
+                    <button type="button" onClick={() => void handleRemove(pr)} className="flex items-center gap-1.5 rounded-xl border border-[#F0D7DE] bg-white hover:bg-[#FFF7F8] px-3 py-2 text-xs font-medium text-[#8C2D41] cursor-pointer">
+                      <Trash2 className="w-3.5 h-3.5" /> Remover
                     </button>
                   </div>
                 </div>
