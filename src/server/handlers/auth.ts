@@ -1,4 +1,5 @@
 import bootstrapAdmin from "../api/auth/bootstrap-admin.ts";
+import registerAdmin from "../api/auth/register-admin.ts";
 import changePassword from "../api/auth/change-password.ts";
 import forgotPassword from "../api/auth/forgot-password.ts";
 import login from "../api/auth/login.ts";
@@ -28,6 +29,7 @@ const handlers: Record<string, Handler> = {
   me: me as Handler,
   refresh: refresh as Handler,
   "reset-password": resetPassword as Handler,
+  "register-admin": registerAdmin as Handler,
   status: status as Handler,
 };
 
