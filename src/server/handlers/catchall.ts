@@ -375,12 +375,8 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       const attMap = new Map(attendance.map(x => [x.shift_id, x]));
       const pMap = new Map(patients.map(x => [x.id, x]));
       const prMap = new Map(professionals.map(x => [x.id, x]));
-      const linkMap = new Map(links.map(x => [x.patient_id, x]));
       const output = enriched.map(s => {
         const a = attMap.get(s.id) ?? {};
-        const link = linkMap.get(s.patient_id);
-        // A permissão de presença não concede acesso à escala.
-        // Sem can_view_schedule, o familiar não recebe o plantão nem seus horários.
         const canAttendance = true;
         return {
           ...s, patient_name: pMap.get(s.patient_id)?.full_name ?? s.patient_name,
