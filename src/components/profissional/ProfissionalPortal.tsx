@@ -483,6 +483,7 @@ export const ProfissionalPortal: React.FC<ProfissionalPortalProps> = ({
                       )}
                     </div>
                   )}
+                </div>
               ))
             )}
           </div>
