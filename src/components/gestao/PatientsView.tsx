@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { apiFetch, formatDateBr, formatDateTimeBr } from '../../lib/api.ts';
 import { ProfileAvatar, uploadProfilePhoto } from '../ProfileAvatar.tsx';
+import { createCompletePatientRecordPdf } from '../../lib/pdfReport.ts';
 import type { CareRecord, DocumentItem, Patient, Professional, ProfessionalAssignment, VitalSign, Incident, Shift, Handover } from '../../types.ts';
 
 export const PatientsView: React.FC = () => {
@@ -47,6 +48,14 @@ export const PatientsView: React.FC = () => {
   const [status, setStatus] = useState<'ativo' | 'inativo'>('ativo');
   const [saving, setSaving] = useState(false);
   const [pendingPhoto, setPendingPhoto] = useState<File | null>(null);
+  const [clinicalProfile, setClinicalProfile] = useState({
+    sex: '', bloodType: '', allergies: '', diagnoses: '', comorbidities: '', surgeries: '',
+    hospitalizations: '', medications: '', mobility: '', functionalDependency: '', fallRisk: '',
+    diet: '', swallowing: '', skinWounds: '', assistiveDevices: '', physicianName: '',
+    physicianPhone: '', specialCare: '', careGoals: '',
+  });
+  const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
+  const [pdfPreviewName, setPdfPreviewName] = useState('Prontuário completo');
 
   const loadAll = async () => {
     setLoading(true);
@@ -117,6 +126,12 @@ export const PatientsView: React.FC = () => {
     setClinicalNotes('');
     setCarePlan('');
     setInternalNotes('');
+    setClinicalProfile({
+      sex: '', bloodType: '', allergies: '', diagnoses: '', comorbidities: '', surgeries: '',
+      hospitalizations: '', medications: '', mobility: '', functionalDependency: '', fallRisk: '',
+      diet: '', swallowing: '', skinWounds: '', assistiveDevices: '', physicianName: '',
+      physicianPhone: '', specialCare: '', careGoals: '',
+    });
     setStatus('ativo');
     setModalOpen(true);
   };
@@ -135,6 +150,15 @@ export const PatientsView: React.FC = () => {
     setClinicalNotes(p.clinical_notes || '');
     setCarePlan(p.care_plan || '');
     setInternalNotes(p.internal_management_notes || '');
+    setClinicalProfile({
+      sex: p.sex || '', bloodType: p.blood_type || '', allergies: p.allergies || '',
+      diagnoses: p.diagnoses || '', comorbidities: p.comorbidities || '', surgeries: p.surgeries || '',
+      hospitalizations: p.hospitalizations || '', medications: p.medications || '', mobility: p.mobility || '',
+      functionalDependency: p.functional_dependency || '', fallRisk: p.fall_risk || '', diet: p.diet || '',
+      swallowing: p.swallowing || '', skinWounds: p.skin_wounds || '', assistiveDevices: p.assistive_devices || '',
+      physicianName: p.physician_name || '', physicianPhone: p.physician_phone || '',
+      specialCare: p.special_care || '', careGoals: p.care_goals || '',
+    });
     setStatus(p.status);
     setModalOpen(true);
   };
@@ -156,6 +180,7 @@ export const PatientsView: React.FC = () => {
         clinicalNotes,
         carePlan,
         internalManagementNotes: internalNotes,
+        ...clinicalProfile,
         status,
       };
       if (editing) {
@@ -211,6 +236,42 @@ export const PatientsView: React.FC = () => {
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao desvincular profissional.');
     }
+  };
+
+  const clinicalFieldGroups: Array<{ title: string; fields: Array<{ key: keyof typeof clinicalProfile; label: string; placeholder?: string }> }> = [
+    { title: 'Identificação clínica', fields: [
+      { key: 'sex', label: 'Sexo (conforme cadastro/documentação)' },
+      { key: 'bloodType', label: 'Tipo sanguíneo' },
+    ] },
+    { title: 'Histórico de saúde', fields: [
+      { key: 'diagnoses', label: 'Diagnósticos' }, { key: 'comorbidities', label: 'Doenças preexistentes / comorbidades' },
+      { key: 'surgeries', label: 'Cirurgias anteriores' }, { key: 'hospitalizations', label: 'Internações anteriores' },
+      { key: 'allergies', label: 'Alergias e reações conhecidas' }, { key: 'medications', label: 'Medicamentos, doses e horários' },
+    ] },
+    { title: 'Avaliação funcional e segurança', fields: [
+      { key: 'mobility', label: 'Mobilidade e transferências' }, { key: 'functionalDependency', label: 'Grau de dependência / atividades diárias' },
+      { key: 'fallRisk', label: 'Risco de queda e medidas preventivas' }, { key: 'assistiveDevices', label: 'Dispositivos e equipamentos de apoio' },
+    ] },
+    { title: 'Cuidados especiais', fields: [
+      { key: 'diet', label: 'Alimentação, dieta e hidratação' }, { key: 'swallowing', label: 'Deglutição / risco de engasgo' },
+      { key: 'skinWounds', label: 'Pele, lesões e feridas' }, { key: 'specialCare', label: 'Cuidados especiais, restrições e alertas' },
+    ] },
+    { title: 'Referência e plano assistencial', fields: [
+      { key: 'physicianName', label: 'Médico de referência' }, { key: 'physicianPhone', label: 'Contato do médico' },
+      { key: 'careGoals', label: 'Objetivos e orientações individualizadas' },
+    ] },
+  ];
+
+  const generateCompleteRecord = () => {
+    if (!selectedPatient) return;
+    const blob = createCompletePatientRecordPdf({
+      patient: selectedPatient, careRecords: patientHistory, vitalSigns: patientVitals,
+      shifts: patientShifts, incidents: patientIncidents, handovers: patientHandovers, documents: patientDocs,
+    });
+    if (pdfPreviewUrl) URL.revokeObjectURL(pdfPreviewUrl);
+    setPdfPreviewUrl(URL.createObjectURL(blob));
+    const safe = selectedPatient.full_name.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').toLowerCase();
+    setPdfPreviewName(`prontuario-completo-${safe}.pdf`);
   };
 
   const filtered = patients.filter((p) => {
@@ -385,6 +446,14 @@ export const PatientsView: React.FC = () => {
                 </div>
                 <button
                   type="button"
+                  onClick={generateCompleteRecord}
+                  disabled={detailLoading}
+                  className="rounded-xl bg-[#D98BA7] hover:bg-[#C87493] disabled:opacity-50 text-white px-3 py-1.5 text-xs font-medium cursor-pointer"
+                >
+                  Gerar / visualizar PDF
+                </button>
+                <button
+                  type="button"
                   onClick={() => setSelectedPatient(null)}
                   className="p-1.5 rounded-lg text-[#89818A] hover:bg-[#FDF8FA] cursor-pointer"
                 >
@@ -494,7 +563,7 @@ export const PatientsView: React.FC = () => {
                         <span>Registros de atendimento</span><span className="text-[#D98BA7]">{patientHistory.length}</span>
                       </summary>
                       <div className="mt-3 space-y-2 max-h-56 overflow-y-auto">
-                        {patientHistory.length ? patientHistory.slice(0, 12).map((rec) => (
+                        {patientHistory.length ? patientHistory.map((rec) => (
                           <div key={rec.id} className="border-b border-[#F3EAF0] pb-2 text-xs">
                             <div className="font-medium text-[#39333A]">{rec.title}</div>
                             <p className="text-[#6F6870] mt-1 whitespace-pre-wrap">{rec.content}</p>
@@ -508,7 +577,7 @@ export const PatientsView: React.FC = () => {
                         <span>Sinais vitais</span><span className="text-[#D98BA7]">{patientVitals.length}</span>
                       </summary>
                       <div className="mt-3 space-y-2 max-h-48 overflow-y-auto">
-                        {patientVitals.length ? patientVitals.slice(0, 10).map((v) => (
+                        {patientVitals.length ? patientVitals.map((v) => (
                           <div key={v.id} className="rounded-lg bg-[#FDF8FA] p-2 text-xs">
                             <div className="text-[11px] text-[#89818A] mb-1">{v.professional_name || 'Profissional'} · {formatDateTimeBr(v.created_at)}</div>
                             <div className="flex flex-wrap gap-x-3 gap-y-1 text-[#39333A]">
@@ -529,7 +598,7 @@ export const PatientsView: React.FC = () => {
                         <span>Escalas e frequência</span><span className="text-[#D98BA7]">{patientShifts.length}</span>
                       </summary>
                       <div className="mt-3 space-y-2 max-h-48 overflow-y-auto">
-                        {patientShifts.length ? patientShifts.slice(0, 12).map((shift) => (
+                        {patientShifts.length ? patientShifts.map((shift) => (
                           <div key={shift.id} className="border-b border-[#F3EAF0] pb-2 text-xs">
                             <div className="font-medium text-[#39333A]">{formatDateTimeBr(shift.start_at)} – {formatDateTimeBr(shift.end_at)}</div>
                             <div className="text-[#89818A] mt-1">{shift.professional_name || shift.replacement_name || 'Sem profissional'} · {shift.status.replace('_', ' ')}</div>
@@ -544,7 +613,7 @@ export const PatientsView: React.FC = () => {
                         <span>Ocorrências</span><span className="text-[#D98BA7]">{patientIncidents.length}</span>
                       </summary>
                       <div className="mt-3 space-y-2 max-h-48 overflow-y-auto">
-                        {patientIncidents.length ? patientIncidents.slice(0, 10).map((item) => (
+                        {patientIncidents.length ? patientIncidents.map((item) => (
                           <div key={item.id} className="border-b border-[#F3EAF0] pb-2 text-xs">
                             <div className="flex flex-wrap justify-between gap-1"><span className="font-medium text-[#39333A]">{item.title}</span><span className="text-[#89818A]">{item.severity} · {item.status.replace('_', ' ')}</span></div>
                             <p className="text-[#6F6870] mt-1">{item.description}</p>
@@ -559,7 +628,7 @@ export const PatientsView: React.FC = () => {
                         <span>Passagens de plantão</span><span className="text-[#D98BA7]">{patientHandovers.length}</span>
                       </summary>
                       <div className="mt-3 space-y-2 max-h-48 overflow-y-auto">
-                        {patientHandovers.length ? patientHandovers.slice(0, 10).map((item) => (
+                        {patientHandovers.length ? patientHandovers.map((item) => (
                           <div key={item.id} className="border-b border-[#F3EAF0] pb-2 text-xs">
                             <p className="text-[#6F6870] whitespace-pre-wrap">{item.summary}</p>
                             {item.pending_tasks && <p className="mt-1 text-[#6F6870]">Pendências: {item.pending_tasks}</p>}
@@ -599,6 +668,21 @@ export const PatientsView: React.FC = () => {
           )}
         </div>
       </div>
+
+      {pdfPreviewUrl && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[#39333A]/60 p-3 sm:p-6">
+          <div className="bg-white rounded-2xl border border-[#EFE4E9] w-full max-w-5xl h-[92vh] flex flex-col overflow-hidden">
+            <div className="px-4 py-3 border-b border-[#EFE4E9] flex items-center justify-between gap-3">
+              <div className="min-w-0"><h2 className="text-sm font-semibold text-[#39333A]">Visualização do prontuário completo</h2><p className="text-[11px] text-[#89818A] truncate">{selectedPatient?.full_name}</p></div>
+              <div className="flex items-center gap-2 shrink-0">
+                <a href={pdfPreviewUrl} download={pdfPreviewName} className="rounded-xl bg-[#D98BA7] px-3 py-2 text-xs font-semibold text-white">Baixar PDF</a>
+                <button type="button" onClick={() => { URL.revokeObjectURL(pdfPreviewUrl); setPdfPreviewUrl(null); }} className="rounded-xl border border-[#EFE4E9] px-3 py-2 text-xs">Fechar</button>
+              </div>
+            </div>
+            <iframe src={pdfPreviewUrl} title="Prontuário completo do paciente" className="w-full flex-1 bg-[#FDF8FA]" />
+          </div>
+        </div>
+      )}
 
       {/* Create / Edit Modal */}
       {modalOpen && (
@@ -735,6 +819,25 @@ export const PatientsView: React.FC = () => {
                     className="w-full rounded-xl border border-[#EFE4E9] px-3.5 py-2 text-sm focus:border-[#D98BA7] focus:outline-none"
                   />
                 </div>
+                {clinicalFieldGroups.map((group) => (
+                  <section key={group.title} className="sm:col-span-2 rounded-xl border border-[#EFE4E9] p-4 space-y-3">
+                    <h3 className="text-sm font-semibold text-[#39333A]">{group.title}</h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {group.fields.map((field) => (
+                        <div key={field.key}>
+                          <label className="block text-xs font-medium text-[#39333A] mb-1">{field.label}</label>
+                          <textarea
+                            rows={field.key === 'sex' || field.key === 'bloodType' || field.key === 'physicianName' || field.key === 'physicianPhone' ? 1 : 2}
+                            value={clinicalProfile[field.key]}
+                            onChange={(e) => setClinicalProfile((prev) => ({ ...prev, [field.key]: e.target.value }))}
+                            placeholder={field.placeholder || 'Não informado'}
+                            className="w-full rounded-xl border border-[#EFE4E9] px-3.5 py-2 text-sm focus:border-[#D98BA7] focus:outline-none"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                ))}
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-medium text-[#39333A] mb-1">
                     Anotações internas da gestão (restrito à Gestão Operacional)
