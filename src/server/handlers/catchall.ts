@@ -359,6 +359,62 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       return res.status(200).json({ ok: true });
     }
 
+    // SHIFT ABSENCE REQUESTS
+    if (route === "/shift-absence-requests" && method === "POST") {
+      if (profile.role !== "profissional" || !profile.professionalId || profile.professionalCategory !== "cuidador") return fail(res, 403, "Esta solicitação está disponível somente para cuidadores vinculados a plantões.");
+      const shiftId = clean(body.shiftId), reason = clean(body.reason);
+      if (!shiftId || !reason || reason.length < 5) return fail(res, 400, "Informe o plantão e descreva o motivo da impossibilidade.");
+      if (reason.length > 1000) return fail(res, 400, "O motivo deve ter até 1.000 caracteres.");
+      const shift = (await rows("shifts", `&id=eq.${enc(shiftId)}&professional_id=eq.${enc(profile.professionalId)}&limit=1`))[0];
+      if (!shift) return fail(res, 404, "Plantão não encontrado ou não atribuído a você.");
+      if (shift.status !== "agendado") return fail(res, 409, "A solicitação só pode ser feita para plantões agendados, antes do check-in.");
+      const attendance = await rows("shift_attendance", `&shift_id=eq.${enc(shiftId)}&check_in_at=not.is.null&limit=1`);
+      if (attendance.length) return fail(res, 409, "Este plantão já possui check-in registrado.");
+      const pending = await rows("shift_absence_requests", `&shift_id=eq.${enc(shiftId)}&status=eq.pendente&limit=1`);
+      if (pending.length) return fail(res, 409, "Já existe uma solicitação aguardando análise da Gestão.");
+      const now = iso(), id = crypto.randomUUID();
+      await adminRest("shift_absence_requests", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
+        id, shift_id: shiftId, professional_id: profile.professionalId, requested_by_profile_id: profile.id, reason, status: "pendente", created_at: now, updated_at: now,
+      }) });
+      const patient = (await rows("patients", `&id=eq.${enc(shift.patient_id)}&limit=1`))[0];
+      await notify(null, "gestao", shift.patient_id, "solicitacao_ausencia_plantao", "Solicitação de ausência em plantão",
+        `${profile.fullName} informou que não poderá comparecer ao plantão de ${patient?.full_name ?? "paciente"} em ${new Date(shift.start_at).toLocaleString("pt-BR")}.`);
+      await audit(profile, "SHIFT_ABSENCE_REQUESTED", "shift_absence_requests", id, `Plantão ${shiftId} · ${reason}`);
+      return res.status(201).json({ request: { id, shift_id: shiftId, status: "pendente", reason } });
+    }
+    const absenceRequestMatch = route.match(/^\/shift-absence-requests\/([^/]+)$/);
+    if (absenceRequestMatch && method === "PATCH") {
+      if (profile.role !== "gestao") return fail(res, 403, "Apenas a Gestão pode analisar solicitações de ausência.");
+      const id = absenceRequestMatch[1]!;
+      const decision = clean(body.status);
+      if (!["aprovada", "recusada"].includes(String(decision))) return fail(res, 400, "Informe se a solicitação será aprovada ou recusada.");
+      const request = (await rows("shift_absence_requests", `&id=eq.${enc(id)}&limit=1`))[0];
+      if (!request) return fail(res, 404, "Solicitação não encontrada.");
+      if (request.status !== "pendente") return fail(res, 409, "Esta solicitação já foi analisada.");
+      const shift = (await rows("shifts", `&id=eq.${enc(request.shift_id)}&limit=1`))[0];
+      if (!shift) return fail(res, 404, "Plantão não encontrado.");
+      if (decision === "aprovada") {
+        if (shift.professional_id !== request.professional_id || shift.status !== "agendado") return fail(res, 409, "O plantão foi alterado ou já não está agendado. Atualize a escala antes de analisar.");
+        const attendance = await rows("shift_attendance", `&shift_id=eq.${enc(shift.id)}&check_in_at=not.is.null&limit=1`);
+        if (attendance.length) return fail(res, 409, "Não é possível liberar um plantão que já possui check-in.");
+        await adminRest(`shifts?id=eq.${enc(shift.id)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
+          professional_id: null, replacement_professional_id: null, status: "descoberto",
+          notes: [clean(shift.notes), "Plantão liberado após aprovação de solicitação de ausência."].filter(Boolean).join(" · "), updated_at: iso(),
+        }) });
+      }
+      const now = iso();
+      await adminRest(`shift_absence_requests?id=eq.${enc(id)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
+        status: decision, reviewed_by_profile_id: profile.id, reviewed_at: now, review_notes: clean(body.reviewNotes), updated_at: now,
+      }) });
+      const pro = (await rows("professionals", `&id=eq.${enc(request.professional_id)}&limit=1`))[0];
+      if (pro?.profile_id) await notify(pro.profile_id, "profissional", shift.patient_id,
+        decision === "aprovada" ? "solicitacao_ausencia_aprovada" : "solicitacao_ausencia_recusada",
+        decision === "aprovada" ? "Solicitação de ausência aprovada" : "Solicitação de ausência não aprovada",
+        decision === "aprovada" ? "A Gestão aprovou sua solicitação. O plantão foi liberado para substituição." : "A Gestão não aprovou sua solicitação de ausência. O plantão permanece na sua escala.");
+      await audit(profile, decision === "aprovada" ? "SHIFT_ABSENCE_APPROVED" : "SHIFT_ABSENCE_REJECTED", "shift_absence_requests", id, `Plantão ${shift.id}${clean(body.reviewNotes) ? " · " + clean(body.reviewNotes) : ""}`);
+      return res.status(200).json({ request: { id, status: decision }, shiftReleased: decision === "aprovada" });
+    }
+
     // SHIFTS / SCHEDULE
     if (route === "/shifts" && method === "GET") {
       let shifts: Row[] = [];
@@ -375,11 +431,16 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       const attMap = new Map(attendance.map(x => [x.shift_id, x]));
       const pMap = new Map(patients.map(x => [x.id, x]));
       const prMap = new Map(professionals.map(x => [x.id, x]));
+      const absenceRequests = await rows("shift_absence_requests", "&order=created_at.desc");
+      const absenceByShift = new Map<string, Row>();
+      for (const request of absenceRequests) if (!absenceByShift.has(request.shift_id)) absenceByShift.set(request.shift_id, request);
       const output = enriched.map(s => {
         const a = attMap.get(s.id) ?? {};
         const canAttendance = true;
+        const absence = absenceByShift.get(s.id);
         return {
-          ...s, patient_name: pMap.get(s.patient_id)?.full_name ?? s.patient_name,
+          ...s, absence_request: absence ? { id: absence.id, status: absence.status, reason: absence.reason, professional_id: absence.professional_id, created_at: absence.created_at } : null,
+          patient_name: pMap.get(s.patient_id)?.full_name ?? s.patient_name,
           patient_address: profile.role === "profissional" ? pMap.get(s.patient_id)?.address : undefined,
           professional_name: prMap.get(s.professional_id)?.full_name ?? null,
           professional_category: prMap.get(s.professional_id)?.category ?? null,
