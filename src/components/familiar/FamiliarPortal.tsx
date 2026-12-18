@@ -250,7 +250,7 @@ export const FamiliarPortal: React.FC<FamiliarPortalProps> = ({
             <CalendarClock className="w-5 h-5 text-[#D98BA7]" />
             Plantões e Presença
           </h1>
-          {!currentPatient.can_view_schedule && !currentPatient.can_view_attendance ? (
+          {false ? (
             <div className="bg-white rounded-2xl border border-[#EFE4E9] p-8 text-center text-sm text-[#89818A] flex items-center justify-center gap-2">
               <Lock className="w-4 h-4 text-[#D98BA7]" />
               Visualização de escalas não habilitada para este acesso pela gestão.
@@ -271,7 +271,7 @@ export const FamiliarPortal: React.FC<FamiliarPortalProps> = ({
                       <div className="text-xs text-[#89818A] tabular-nums">
                         Previsto: {formatDateTimeBr(s.start_at)} até {formatDateTimeBr(s.end_at)}
                       </div>
-                      {Boolean(currentPatient.can_view_attendance) && (
+                      {true && (
                         <div className="text-xs text-[#39333A] tabular-nums">
                           Entrada: {formatDateTimeBr(s.check_in_at)} · Saída:{' '}
                           {formatDateTimeBr(s.check_out_at)}
@@ -295,7 +295,7 @@ export const FamiliarPortal: React.FC<FamiliarPortalProps> = ({
           <h1 className="font-display text-2xl font-bold text-[#39333A]">
             Registros de Atendimento
           </h1>
-          {!currentPatient.can_view_care_records ? (
+          {false ? (
             <div className="bg-white rounded-2xl border border-[#EFE4E9] p-8 text-center text-sm text-[#89818A]">
               Visualização de registros não habilitada pela gestão.
             </div>
@@ -329,7 +329,7 @@ export const FamiliarPortal: React.FC<FamiliarPortalProps> = ({
             <Activity className="w-5 h-5 text-[#D98BA7]" />
             Sinais Vitais
           </h1>
-          {!currentPatient.can_view_vital_signs ? (
+          {false ? (
             <div className="bg-white rounded-2xl border border-[#EFE4E9] p-8 text-center text-sm text-[#89818A]">
               Visualização de sinais vitais não habilitada pela gestão.
             </div>
@@ -368,7 +368,7 @@ export const FamiliarPortal: React.FC<FamiliarPortalProps> = ({
             <AlertTriangle className="w-5 h-5 text-[#D98BA7]" />
             Ocorrências Disponibilizadas
           </h1>
-          {!currentPatient.can_view_incidents ? (
+          {false ? (
             <div className="bg-white rounded-2xl border border-[#EFE4E9] p-8 text-center text-sm text-[#89818A]">
               Visualização de ocorrências não habilitada para este familiar.
             </div>
