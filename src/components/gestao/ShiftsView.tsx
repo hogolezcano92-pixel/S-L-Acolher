@@ -227,6 +227,26 @@ export const ShiftsView: React.FC = () => {
     }, []);
   }, [visibleShifts]);
 
+  const monthCalendar = useMemo(() => {
+    if (viewMode !== 'mes') return [];
+    const first = new Date(shiftRange.start);
+    const offset = (first.getDay() + 6) % 7; // semana começa na segunda-feira
+    const gridStart = new Date(first);
+    gridStart.setDate(first.getDate() - offset);
+    return Array.from({ length: 42 }, (_, index) => {
+      const date = new Date(gridStart);
+      date.setDate(gridStart.getDate() + index);
+      const key = `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+      const items = visibleShifts.filter((shift) => {
+        const start = new Date(shift.start_at);
+        return start.getFullYear() === date.getFullYear()
+          && start.getMonth() === date.getMonth()
+          && start.getDate() === date.getDate();
+      });
+      return { date, key, items, inMonth: date.getMonth() === first.getMonth() };
+    });
+  }, [viewMode, shiftRange, visibleShifts]);
+
   const uncoveredCount = shifts.filter(
     (s) => s.status === 'descoberto' || (!s.professional_id && s.status !== 'cancelado'),
   ).length;
@@ -355,6 +375,58 @@ export const ShiftsView: React.FC = () => {
         </div>
         {(searchTerm || patientFilter || professionalFilter || statusFilter !== 'todos') && <button type="button" onClick={() => { setSearchTerm(''); setPatientFilter(''); setProfessionalFilter(''); setStatusFilter('todos'); }} className="text-xs font-medium text-[#A64D78] hover:underline">Limpar filtros</button>}
       </div>
+      {viewMode === 'mes' && (
+        <section className="rounded-2xl border border-[#EFE4E9] bg-white overflow-hidden">
+          <div className="px-5 py-4 border-b border-[#EFE4E9] flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-semibold text-[#39333A]">Agenda mensal</h2>
+              <p className="text-xs text-[#89818A] mt-1">Selecione um dia para abrir a agenda diária.</p>
+            </div>
+            <span className="text-xs font-semibold text-[#A64D78]">{visibleShifts.length} plantões</span>
+          </div>
+          <div className="p-2 sm:p-4">
+            <div className="grid grid-cols-7 gap-1 mb-1">
+              {['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'].map((day) => (
+                <div key={day} className="py-2 text-center text-[10px] sm:text-xs font-semibold text-[#89818A]">{day}</div>
+              ))}
+            </div>
+            <div className="grid grid-cols-7 gap-1">
+              {monthCalendar.map((cell) => {
+                const isToday = cell.date.toDateString() === new Date().toDateString();
+                const isSelected = cell.date.toDateString() === anchorDate.toDateString();
+                const uncovered = cell.items.filter((s) => s.status === 'descoberto' || (!s.professional_id && s.status !== 'cancelado')).length;
+                return (
+                  <button
+                    key={cell.key}
+                    type="button"
+                    onClick={() => { setAnchorDate(cell.date); setViewMode('dia'); }}
+                    className={`min-h-[76px] sm:min-h-[100px] rounded-xl border p-1.5 sm:p-2 text-left transition-colors cursor-pointer ${cell.inMonth ? 'bg-white' : 'bg-[#FBF8FA] opacity-50'} ${isSelected ? 'border-[#A64D78] ring-1 ring-[#A64D78]' : 'border-[#F0E5EA] hover:bg-[#FDF5F8]'}`}
+                    aria-label={`${cell.date.toLocaleDateString('pt-BR')}, ${cell.items.length} plantões`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className={`text-xs font-semibold tabular-nums ${isToday ? 'flex h-6 w-6 items-center justify-center rounded-full bg-[#A64D78] text-white' : 'text-[#39333A]'}`}>{cell.date.getDate()}</span>
+                      {uncovered > 0 && <span className="h-2 w-2 rounded-full bg-[#C44D5E]" title="Plantão sem cobertura" />}
+                    </div>
+                    {cell.items.length > 0 && (
+                      <div className="mt-2 space-y-1">
+                        <p className="text-[10px] sm:text-xs font-semibold text-[#A64D78]">{cell.items.length} {cell.items.length === 1 ? 'plantão' : 'plantões'}</p>
+                        <p className="hidden sm:block text-[10px] text-[#89818A] truncate">{cell.items[0].patient_name || 'Paciente'}</p>
+                        {cell.items.length > 1 && <p className="hidden sm:block text-[10px] text-[#89818A]">+{cell.items.length - 1} outros</p>}
+                      </div>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-4 px-1 text-[10px] text-[#89818A]">
+              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#A64D78]" /> Dia atual</span>
+              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#C44D5E]" /> Plantão sem cobertura</span>
+              <span>Toque em um dia para ver os horários e profissionais.</span>
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* Programação de plantões */}
       <section className="rounded-2xl border border-[#EFE4E9] bg-white overflow-hidden">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 px-5 py-4 border-b border-[#EFE4E9]">
