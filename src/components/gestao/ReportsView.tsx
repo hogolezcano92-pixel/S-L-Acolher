@@ -211,42 +211,26 @@ export const ReportsView: React.FC = () => {
               <div className="px-5 py-3.5 border-b border-[#EFE4E9] font-display text-sm font-semibold text-[#39333A]">
                 Plantões e Check-in / Check-out ({report.shifts.length})
               </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="border-b border-[#EFE4E9] text-[#89818A]">
-                      <th className="py-2.5 px-4">Paciente</th>
-                      <th className="py-2.5 px-4">Profissional</th>
-                      <th className="py-2.5 px-4">Previsão</th>
-                      <th className="py-2.5 px-4">Entrada / Saída</th>
-                      <th className="py-2.5 px-4">Situação</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#EFE4E9]">
-                    {report.shifts.length === 0 ? (
-                      <tr>
-                        <td colSpan={5} className="p-6 text-center text-[#89818A]">
-                          Sem plantões no filtro selecionado.
-                        </td>
-                      </tr>
-                    ) : (
-                      report.shifts.map((s) => (
-                        <tr key={s.id}>
-                          <td className="py-2.5 px-4 font-medium">{s.patient_name}</td>
-                          <td className="py-2.5 px-4">{s.professional_name || 'Sem cobertura'}</td>
-                          <td className="py-2.5 px-4 tabular-nums">
-                            {formatDateTimeBr(s.start_at)}
-                          </td>
-                          <td className="py-2.5 px-4 tabular-nums">
-                            {formatDateTimeBr(s.check_in_at)} → {formatDateTimeBr(s.check_out_at)}
-                          </td>
-                          <td className="py-2.5 px-4">{shiftStatusLabel(s.status)}</td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
+              <>
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full min-w-[760px] text-left border-collapse text-xs">
+                    <thead><tr className="border-b border-[#EFE4E9] text-[#89818A]"><th className="py-3 px-4">Paciente</th><th className="py-3 px-4">Profissional</th><th className="py-3 px-4">Previsão</th><th className="py-3 px-4">Entrada / Saída</th><th className="py-3 px-4">Situação</th></tr></thead>
+                    <tbody className="divide-y divide-[#EFE4E9]">
+                      {report.shifts.length === 0 ? <tr><td colSpan={5} className="p-6 text-center text-[#89818A]">Sem plantões no filtro selecionado.</td></tr> : report.shifts.map((s) => (
+                        <tr key={s.id}><td className="py-3 px-4 font-semibold text-[#39333A]">{s.patient_name}</td><td className="py-3 px-4">{s.professional_name || 'Sem cobertura'}</td><td className="py-3 px-4 tabular-nums">{formatDateTimeBr(s.start_at)}</td><td className="py-3 px-4 tabular-nums">{s.check_in_at ? formatDateTimeBr(s.check_in_at) : 'Aguardando'}{s.check_out_at ? ` → ${formatDateTimeBr(s.check_out_at)}` : ''}</td><td className="py-3 px-4">{shiftStatusLabel(s.status)}</td></tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="md:hidden divide-y divide-[#EFE4E9]">
+                  {report.shifts.length === 0 ? <p className="p-6 text-center text-sm text-[#89818A]">Sem plantões no filtro selecionado.</p> : report.shifts.map((s) => (
+                    <article key={s.id} className="p-4 space-y-3">
+                      <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="text-[10px] uppercase tracking-wide text-[#89818A]">Paciente</p><p className="font-semibold text-sm text-[#39333A] break-words">{s.patient_name}</p></div><span className="shrink-0 rounded-full bg-[#F7E8EE] px-2.5 py-1 text-[10px] font-semibold text-[#765766]">{shiftStatusLabel(s.status)}</span></div>
+                      <div className="grid grid-cols-2 gap-3 text-xs"><div className="min-w-0"><p className="text-[#89818A] mb-0.5">Profissional</p><p className="font-medium text-[#39333A] break-words">{s.professional_name || 'Sem cobertura'}</p></div><div><p className="text-[#89818A] mb-0.5">Previsão</p><p className="font-medium text-[#39333A] tabular-nums">{formatDateTimeBr(s.start_at)}</p></div><div className="col-span-2"><p className="text-[#89818A] mb-0.5">Entrada / Saída</p><p className="font-medium text-[#39333A] tabular-nums">{s.check_in_at ? formatDateTimeBr(s.check_in_at) : 'Aguardando entrada'}{s.check_out_at ? ` → ${formatDateTimeBr(s.check_out_at)}` : ''}</p></div></div>
+                    </article>
+                  ))}
+                </div>
+              </>
             </div>
           )}
 
@@ -255,23 +239,33 @@ export const ReportsView: React.FC = () => {
               <div className="px-5 py-3.5 border-b border-[#EFE4E9] font-display text-sm font-semibold text-[#39333A]">
                 Registros de Atendimento ({report.careRecords.length}) e Sinais Vitais ({report.vitalSigns.length})
               </div>
-              <div className="divide-y divide-[#EFE4E9]">
+              <div className="p-4 sm:p-5 space-y-3">
                 {report.careRecords.length === 0 && report.vitalSigns.length === 0 ? (
-                  <div className="p-6 text-center text-xs text-[#89818A]">
-                    Nenhum registro encontrado no filtro.
-                  </div>
+                  <div className="py-7 text-center text-sm text-[#89818A]">Nenhum registro encontrado no filtro.</div>
                 ) : (
-                  report.careRecords.map((r) => (
-                    <div key={r.id} className="p-4 text-xs space-y-1">
-                      <div className="text-[#89818A] tabular-nums">
-                        <strong className="text-[#39333A]">{r.patient_name}</strong> ·{' '}
-                        {recordTypeLabel(r.record_type)} · {r.professional_name} ·{' '}
-                        {formatDateTimeBr(r.created_at)}
-                      </div>
-                      <div className="font-semibold text-[#39333A]">{r.title}</div>
-                      <p className="text-[#39333A]/90">{r.content}</p>
-                    </div>
-                  ))
+                  <>
+                    {report.careRecords.map((record) => (
+                      <article key={record.id} className="rounded-xl border border-[#F0E4EA] bg-[#FFFCFD] p-4 space-y-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded-full bg-[#F7E8EE] px-2.5 py-1 text-[10px] font-semibold text-[#765766]">{recordTypeLabel(record.record_type)}</span>
+                          {record.is_finalized === 1 && <span className="rounded-full bg-[#DCEFE5] px-2.5 py-1 text-[10px] font-semibold text-[#1F5B3F]">Finalizado</span>}
+                          {record.released_to_family === 1 && <span className="rounded-full bg-[#F1F0F4] px-2.5 py-1 text-[10px] font-medium text-[#6E6670]">Visível à família</span>}
+                        </div>
+                        <div className="min-w-0"><p className="font-semibold text-sm text-[#39333A] break-words">{record.title || 'Registro de atendimento'}</p><p className="text-xs text-[#89818A] mt-1">{record.patient_name} · {record.professional_name} · {formatDateTimeBr(record.created_at)}</p></div>
+                        <p className="text-sm leading-relaxed text-[#514951] whitespace-pre-wrap break-words">{record.content}</p>
+                      </article>
+                    ))}
+                    {report.vitalSigns.map((vital) => (
+                      <article key={vital.id} className="rounded-xl border border-[#E7EAF0] bg-[#FCFCFE] p-4 space-y-3">
+                        <div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold text-[#39333A]">Sinais vitais</span><span className="text-[11px] text-[#89818A] tabular-nums">{formatDateTimeBr(vital.created_at)}</span></div>
+                        <p className="text-xs text-[#89818A]">{vital.patient_name} · {vital.professional_name}</p>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                          {([['Pressão arterial', vital.blood_pressure], ['Frequência cardíaca', vital.heart_rate != null ? `${vital.heart_rate} bpm` : null], ['Temperatura', vital.temperature != null ? `${vital.temperature} °C` : null], ['Saturação', vital.oxygen_saturation != null ? `${vital.oxygen_saturation}%` : null], ['Frequência respiratória', vital.respiratory_rate != null ? `${vital.respiratory_rate} irpm` : null], ['Glicemia', vital.capillary_glucose != null ? `${vital.capillary_glucose} mg/dL` : null]] as const).filter(([,value]) => value != null && value !== '').map(([label,value]) => <div key={label} className="rounded-lg bg-white border border-[#EEF0F3] p-2"><p className="text-[10px] text-[#89818A]">{label}</p><p className="text-sm font-semibold text-[#39333A]">{value}</p></div>)}
+                        </div>
+                        {vital.notes && <p className="text-xs text-[#514951] leading-relaxed">{vital.notes}</p>}
+                      </article>
+                    ))}
+                  </>
                 )}
               </div>
             </div>
