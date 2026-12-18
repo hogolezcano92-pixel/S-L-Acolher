@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronDown, Eye, EyeOff, RefreshCw, Search } from 'lucide-react';
+import { ChevronDown, RefreshCw, Search } from 'lucide-react';
 import { apiFetch, formatDateTimeBr, recordTypeLabel } from '../../lib/api.ts';
 import type { CareRecord, Handover, VitalSign } from '../../types.ts';
 
@@ -47,22 +47,6 @@ export const CareRecordsManagerView: React.FC = () => {
     load();
   }, []);
 
-  const toggleRecordRelease = async (rec: CareRecord) => {
-    await apiFetch(`/api/care-records/${rec.id}/release`, {
-      method: 'PATCH',
-      body: JSON.stringify({ releasedToFamily: !rec.released_to_family }),
-    });
-    await load();
-  };
-
-  const toggleVitalRelease = async (vs: VitalSign) => {
-    await apiFetch(`/api/vital-signs/${vs.id}/release`, {
-      method: 'PATCH',
-      body: JSON.stringify({ releasedToFamily: !vs.released_to_family }),
-    });
-    await load();
-  };
-
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -71,7 +55,7 @@ export const CareRecordsManagerView: React.FC = () => {
             Registros de Atendimento
           </h1>
           <p className="text-sm text-[#89818A] mt-1">
-            Acompanhe evoluções, sinais vitais e passagens de plantão, controlando o que é liberado para a família.
+            Acompanhe evoluções, sinais vitais e passagens de plantão. Registros finalizados são disponibilizados automaticamente à família.
           </p>
         </div>
         <button
@@ -137,7 +121,7 @@ export const CareRecordsManagerView: React.FC = () => {
                         <p className="text-sm leading-relaxed text-[#514951] whitespace-pre-wrap break-words">{rec.content}</p>
                         {(rec.feeding_status || rec.hydration_ml || rec.elimination_notes) && <div className="rounded-lg bg-[#FBF8FA] p-3 text-xs text-[#6F6670] space-y-1">{rec.feeding_status && <p>Alimentação: {rec.feeding_status}</p>}{rec.hydration_ml && <p>Hidratação: {rec.hydration_ml} ml</p>}{rec.elimination_notes && <p>Eliminações: {rec.elimination_notes}</p>}</div>}
                       </div>
-                      <button type="button" onClick={() => toggleRecordRelease(rec)} className={`flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium shrink-0 cursor-pointer ${rec.released_to_family ? 'bg-[#DCEFE5] text-[#1F5B3F]' : 'border border-[#EFE4E9] bg-white text-[#89818A]'}`}>{rec.released_to_family ? <><Eye className="w-3.5 h-3.5"/>Liberado à família</> : <><EyeOff className="w-3.5 h-3.5"/>Restrito à equipe</>}</button>
+                      <span className="shrink-0 rounded-xl bg-[#DCEFE5] px-3 py-2 text-xs font-medium text-[#1F5B3F]">Acesso automático após finalização</span>
                     </article>
                   ))}
                 </div>}
@@ -155,7 +139,7 @@ export const CareRecordsManagerView: React.FC = () => {
                 {expandedPatientId === group.patientId && <div className="divide-y divide-[#F0E7EB]">
                   {[...group.items].sort((a,b)=>b.created_at.localeCompare(a.created_at)).map((v) => (
                     <article key={v.id} className="p-4 sm:p-5 space-y-3">
-                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"><p className="text-xs text-[#89818A]">{v.professional_name} · {formatDateTimeBr(v.created_at)}</p><button type="button" onClick={() => toggleVitalRelease(v)} className={`flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium shrink-0 cursor-pointer ${v.released_to_family ? 'bg-[#DCEFE5] text-[#1F5B3F]' : 'border border-[#EFE4E9] bg-white text-[#89818A]'}`}>{v.released_to_family ? <><Eye className="w-3.5 h-3.5"/>Liberado à família</> : <><EyeOff className="w-3.5 h-3.5"/>Restrito à equipe</>}</button></div>
+                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"><p className="text-xs text-[#89818A]">{v.professional_name} · {formatDateTimeBr(v.created_at)}</p><span className="shrink-0 rounded-xl bg-[#DCEFE5] px-3 py-2 text-xs font-medium text-[#1F5B3F]">Acesso automático após finalização</span></div>
                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">{[['Pressão arterial',v.blood_pressure],['Frequência cardíaca',v.heart_rate != null ? `${v.heart_rate} bpm` : null],['Temperatura',v.temperature != null ? `${v.temperature} °C` : null],['Saturação',v.oxygen_saturation != null ? `${v.oxygen_saturation}%` : null],['Frequência respiratória',v.respiratory_rate != null ? `${v.respiratory_rate} irpm` : null],['Glicemia',v.capillary_glucose != null ? `${v.capillary_glucose} mg/dL` : null]].filter(([,value])=>value != null && value !== '').map(([label,value])=><div key={label} className="rounded-xl border border-[#EEF0F3] bg-[#FCFCFE] p-3"><p className="text-[10px] text-[#89818A]">{label}</p><p className="text-sm font-semibold text-[#39333A]">{value}</p></div>)}</div>
                       {v.notes && <p className="text-sm text-[#6F6670]">{v.notes}</p>}
                     </article>
