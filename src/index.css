@@ -229,6 +229,19 @@
 }
 
 
+/* Abertura da tela de login: apresentação da marca por cinco segundos. */
+.sl-login-intro-overlay {
+  background: radial-gradient(circle at 50% 42%, rgba(255, 249, 252, 0.99) 0%, rgba(247, 232, 238, 0.98) 58%, rgba(232, 199, 213, 0.97) 100%);
+  animation: sl-login-intro 5s ease both;
+}
+
+@keyframes sl-login-intro {
+  0% { opacity: 0; }
+  12% { opacity: 1; }
+  88% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
 /* Apresentação pós-login exclusiva da Gestão Operacional. */
 .sl-management-intro-overlay {
   background: radial-gradient(circle at 50% 42%, rgba(255, 249, 252, 0.98) 0%, rgba(247, 232, 238, 0.97) 52%, rgba(232, 199, 213, 0.96) 100%);
