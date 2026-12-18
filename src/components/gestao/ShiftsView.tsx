@@ -153,6 +153,14 @@ export const ShiftsView: React.FC = () => {
   const handleUpdateShift = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingShift) return;
+    if (editProfessionalConflicts.length > 0) {
+      setError('O profissional selecionado já possui outro plantão neste horário. Ajuste a atribuição antes de salvar.');
+      return;
+    }
+    if (editProfId && editRepProfId && editProfId === editRepProfId) {
+      setError('O profissional titular e o substituto precisam ser pessoas diferentes.');
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -287,8 +295,13 @@ export const ShiftsView: React.FC = () => {
         const secondStart = new Date(second.start_at).getTime();
         const secondEnd = new Date(second.end_at).getTime();
         if (!(firstStart < secondEnd && secondStart < firstEnd)) continue;
-        const firstPeople = [first.professional_id, first.replacement_professional_id].filter(Boolean);
-        const secondPeople = [second.professional_id, second.replacement_professional_id].filter(Boolean);
+        // Quando há substituição confirmada, considera somente quem efetivamente assume o plantão.
+        const firstPeople = first.status === 'substituido' && first.replacement_professional_id
+          ? [first.replacement_professional_id]
+          : [first.professional_id].filter(Boolean);
+        const secondPeople = second.status === 'substituido' && second.replacement_professional_id
+          ? [second.replacement_professional_id]
+          : [second.professional_id].filter(Boolean);
         const shared = firstPeople.find((id) => secondPeople.includes(id));
         if (!shared) continue;
         const person = professionals.find((professional) => professional.id === shared);
@@ -318,10 +331,30 @@ export const ShiftsView: React.FC = () => {
     if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return professionals;
     return professionals.filter((professional) => !shifts.some((shift) => {
       if (shift.status === 'cancelado') return false;
-      if (shift.professional_id !== professional.id && shift.replacement_professional_id !== professional.id) return false;
+      const assignedIds = shift.status === 'substituido' && shift.replacement_professional_id
+        ? [shift.replacement_professional_id]
+        : [shift.professional_id];
+      if (!assignedIds.includes(professional.id)) return false;
       return start < new Date(shift.end_at).getTime() && new Date(shift.start_at).getTime() < end;
     }));
   }, [professionals, shifts, startAtLocal, endAtLocal]);
+
+  const editProfessionalConflicts = useMemo(() => {
+    if (!editingShift || !editProfId && !editRepProfId) return [];
+    const assignedIds = editStatus === 'substituido' && editRepProfId
+      ? [editRepProfId]
+      : [editProfId, editRepProfId].filter(Boolean);
+    const start = new Date(editingShift.start_at).getTime();
+    const end = new Date(editingShift.end_at).getTime();
+    return shifts.filter((shift) => {
+      if (shift.id === editingShift.id || shift.status === 'cancelado') return false;
+      const otherIds = shift.status === 'substituido' && shift.replacement_professional_id
+        ? [shift.replacement_professional_id]
+        : [shift.professional_id, shift.replacement_professional_id].filter(Boolean);
+      if (!assignedIds.some((id) => otherIds.includes(id))) return false;
+      return start < new Date(shift.end_at).getTime() && new Date(shift.start_at).getTime() < end;
+    });
+  }, [editingShift, editProfId, editRepProfId, editStatus, shifts]);
 
   const uncoveredCount = shifts.filter(
     (s) => s.status === 'descoberto' || (!s.professional_id && s.status !== 'cancelado'),
@@ -831,6 +864,16 @@ export const ShiftsView: React.FC = () => {
                   ))}
                 </select>
               </div>
+              {editProfessionalConflicts.length > 0 && (
+                <div className="rounded-xl border border-[#F2D6D8] bg-[#FFF7F7] px-3 py-2.5 text-xs text-[#8C2D41]">
+                  <strong>Conflito de horário:</strong> o profissional selecionado também está atribuído a {editProfessionalConflicts.length} outro(s) plantão(ões) sobreposto(s). A alteração não poderá ser salva até corrigir a escala.
+                  <div className="mt-1.5 space-y-1">
+                    {editProfessionalConflicts.slice(0, 3).map((conflict) => (
+                      <p key={conflict.id}>• {conflict.patient_name} — {formatDateTimeBr(conflict.start_at)}</p>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-medium text-[#39333A] mb-1">
                   Situação do plantão
@@ -870,8 +913,8 @@ export const ShiftsView: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  disabled={saving}
-                  className="rounded-xl bg-[#D98BA7] hover:bg-[#C87493] text-white px-5 py-2 text-xs font-medium cursor-pointer"
+                  disabled={saving || editProfessionalConflicts.length > 0 || (!!editProfId && editProfId === editRepProfId)}
+                  className="rounded-xl bg-[#D98BA7] hover:bg-[#C87493] text-white px-5 py-2 text-xs font-medium cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {saving ? 'Atualizando...' : 'Salvar alteração'}
                 </button>
