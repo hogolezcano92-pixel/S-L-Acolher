@@ -658,6 +658,10 @@ export default async function handler(req: Req, res: Res): Promise<void> {
           replacement_name: prMap.get(s.replacement_professional_id)?.full_name ?? null,
           check_in_at: canAttendance ? a.check_in_at ?? null : null,
           check_out_at: canAttendance ? a.check_out_at ?? null : null,
+          attendance_professional_id: canAttendance ? a.professional_id ?? null : null,
+          attendance_professional_name: canAttendance
+            ? prMap.get(a.professional_id)?.full_name ?? null
+            : null,
           professional_confirmed_at: s.professional_confirmed_at ?? null,
           professional_confirmation_requested_at: s.professional_confirmation_requested_at ?? null,
           check_in_lat: profile.role === "gestao" ? a.check_in_lat ?? null : undefined,
