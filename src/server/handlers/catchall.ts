@@ -571,7 +571,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
 
     // SHIFT ABSENCE REQUESTS
     if (route === "/shift-absence-requests" && method === "POST") {
-      if (profile.role !== "profissional" || !profile.professionalId || profile.professionalCategory !== "cuidador") return fail(res, 403, "Esta solicitação está disponível somente para cuidadores vinculados a plantões.");
+      if (profile.role !== "profissional" || !profile.professionalId) return fail(res, 403, "Esta solicitação está disponível somente para profissionais vinculados a plantões.");
       const shiftId = clean(body.shiftId), reason = clean(body.reason);
       if (!shiftId || !reason || reason.length < 5) return fail(res, 400, "Informe o plantão e descreva o motivo da impossibilidade.");
       if (reason.length > 1000) return fail(res, 400, "O motivo deve ter até 1.000 caracteres.");
