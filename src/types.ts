@@ -13,6 +13,7 @@ export interface AuthProfile {
   familyMemberId?: string | null;
   familyStatus?: 'ativo' | 'suspenso' | null;
   photoUrl?: string | null;
+  isPrimaryAdmin: boolean;
 }
 
 export interface Patient {
