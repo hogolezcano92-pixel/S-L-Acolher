@@ -106,6 +106,18 @@ export const ShiftsView: React.FC = () => {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!patientId) {
+      setError('Selecione um paciente para o plantão.');
+      return;
+    }
+    if (!startAtLocal || !endAtLocal || new Date(endAtLocal).getTime() <= new Date(startAtLocal).getTime()) {
+      setError('O término do plantão deve ser posterior ao início.');
+      return;
+    }
+    if (selectedProfessionalConflicts.length > 0) {
+      setError('Este profissional já possui outro plantão neste horário. Escolha outro profissional ou ajuste o período.');
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -247,6 +259,69 @@ export const ShiftsView: React.FC = () => {
     });
   }, [viewMode, shiftRange, visibleShifts]);
 
+  const weekCalendar = useMemo(() => {
+    if (viewMode !== 'semana') return [];
+    return Array.from({ length: 7 }, (_, index) => {
+      const date = new Date(shiftRange.start);
+      date.setDate(date.getDate() + index);
+      const items = visibleShifts.filter((shift) => {
+        const start = new Date(shift.start_at);
+        return start.getFullYear() === date.getFullYear()
+          && start.getMonth() === date.getMonth()
+          && start.getDate() === date.getDate();
+      });
+      return { date, items };
+    });
+  }, [viewMode, shiftRange, visibleShifts]);
+
+  const scheduleConflicts = useMemo(() => {
+    const scheduled = visibleShifts.filter((shift) => shift.status !== 'cancelado');
+    const conflicts: Array<{ first: Shift; second: Shift; professional: string }> = [];
+    for (let i = 0; i < scheduled.length; i += 1) {
+      for (let j = i + 1; j < scheduled.length; j += 1) {
+        const first = scheduled[i];
+        const second = scheduled[j];
+        const firstStart = new Date(first.start_at).getTime();
+        const firstEnd = new Date(first.end_at).getTime();
+        const secondStart = new Date(second.start_at).getTime();
+        const secondEnd = new Date(second.end_at).getTime();
+        if (!(firstStart < secondEnd && secondStart < firstEnd)) continue;
+        const firstPeople = [first.professional_id, first.replacement_professional_id].filter(Boolean);
+        const secondPeople = [second.professional_id, second.replacement_professional_id].filter(Boolean);
+        const shared = firstPeople.find((id) => secondPeople.includes(id));
+        if (!shared) continue;
+        const person = professionals.find((professional) => professional.id === shared);
+        conflicts.push({ first, second, professional: person?.full_name || 'Mesmo profissional' });
+      }
+    }
+    return conflicts;
+  }, [visibleShifts, professionals]);
+
+  const selectedProfessionalConflicts = useMemo(() => {
+    if (!professionalId || !startAtLocal || !endAtLocal) return [];
+    const start = new Date(startAtLocal).getTime();
+    const end = new Date(endAtLocal).getTime();
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return [];
+    return shifts.filter((shift) => {
+      if (shift.status === 'cancelado') return false;
+      const assigned = shift.professional_id === professionalId || shift.replacement_professional_id === professionalId;
+      if (!assigned) return false;
+      return start < new Date(shift.end_at).getTime() && new Date(shift.start_at).getTime() < end;
+    });
+  }, [professionalId, startAtLocal, endAtLocal, shifts]);
+
+  const availableProfessionals = useMemo(() => {
+    if (!startAtLocal || !endAtLocal) return professionals;
+    const start = new Date(startAtLocal).getTime();
+    const end = new Date(endAtLocal).getTime();
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return professionals;
+    return professionals.filter((professional) => !shifts.some((shift) => {
+      if (shift.status === 'cancelado') return false;
+      if (shift.professional_id !== professional.id && shift.replacement_professional_id !== professional.id) return false;
+      return start < new Date(shift.end_at).getTime() && new Date(shift.start_at).getTime() < end;
+    }));
+  }, [professionals, shifts, startAtLocal, endAtLocal]);
+
   const uncoveredCount = shifts.filter(
     (s) => s.status === 'descoberto' || (!s.professional_id && s.status !== 'cancelado'),
   ).length;
@@ -375,6 +450,61 @@ export const ShiftsView: React.FC = () => {
         </div>
         {(searchTerm || patientFilter || professionalFilter || statusFilter !== 'todos') && <button type="button" onClick={() => { setSearchTerm(''); setPatientFilter(''); setProfessionalFilter(''); setStatusFilter('todos'); }} className="text-xs font-medium text-[#A64D78] hover:underline">Limpar filtros</button>}
       </div>
+      {viewMode === 'semana' && (
+        <section className="rounded-2xl border border-[#EFE4E9] bg-white overflow-hidden">
+          <div className="px-5 py-4 border-b border-[#EFE4E9]">
+            <h2 className="text-sm font-semibold text-[#39333A]">Agenda semanal</h2>
+            <p className="text-xs text-[#89818A] mt-1">Visão rápida dos sete dias. Selecione um plantão para gerenciar.</p>
+          </div>
+          <div className="overflow-x-auto">
+            <div className="grid grid-cols-7 min-w-[840px] divide-x divide-[#F1E8EC]">
+              {weekCalendar.map((day) => {
+                const isToday = day.date.toDateString() === new Date().toDateString();
+                return (
+                  <div key={day.date.toISOString()} className="min-h-[210px] p-2">
+                    <div className={`mb-2 rounded-lg px-2 py-2 text-center ${isToday ? 'bg-[#F9EAF0]' : 'bg-[#FBF8FA]'}`}>
+                      <p className="text-[10px] uppercase text-[#89818A]">{day.date.toLocaleDateString('pt-BR', { weekday: 'short' })}</p>
+                      <p className={`text-sm font-bold tabular-nums ${isToday ? 'text-[#A64D78]' : 'text-[#39333A]'}`}>{day.date.getDate()}</p>
+                    </div>
+                    <div className="space-y-2">
+                      {day.items.length === 0 ? <p className="py-3 text-center text-[10px] text-[#B2AAB0]">Sem plantões</p> : day.items.map((shift) => (
+                        <button key={shift.id} type="button" onClick={() => openEditShift(shift)} className="w-full rounded-lg border border-[#F0E5EA] bg-[#FFFCFD] p-2 text-left hover:border-[#D98BA7]">
+                          <p className="text-[10px] font-bold text-[#A64D78] tabular-nums">{formatTimeBr(shift.start_at)}–{formatTimeBr(shift.end_at)}</p>
+                          <p className="mt-1 text-[11px] font-semibold text-[#39333A] leading-tight">{shift.patient_name}</p>
+                          <p className="mt-1 text-[10px] text-[#89818A] leading-tight">{shift.replacement_name || shift.professional_name || 'Sem cobertura'}</p>
+                          {(!shift.professional_id && shift.status !== 'cancelado') && <span className="mt-1 inline-block rounded bg-[#FBE9EA] px-1.5 py-0.5 text-[9px] text-[#8C2D41]">Descoberto</span>}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {scheduleConflicts.length > 0 && (
+        <section className="rounded-2xl border border-[#F2D6D8] bg-[#FFF9F9] p-4">
+          <div className="flex items-center gap-2 text-sm font-semibold text-[#8C2D41]">
+            <AlertTriangle className="h-4 w-4" /> Conflitos de horário detectados
+          </div>
+          <p className="mt-1 text-xs text-[#8C2D41]">Há profissionais atribuídos a plantões com horários sobrepostos neste período. Revise antes de confirmar a escala.</p>
+          <div className="mt-3 space-y-2">
+            {scheduleConflicts.slice(0, 5).map((conflict, index) => (
+              <div key={`${conflict.first.id}-${conflict.second.id}-${index}`} className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-xl bg-white border border-[#F2D6D8] px-3 py-2">
+                <p className="text-xs text-[#5A4650]"><strong>{conflict.professional}</strong> · {conflict.first.patient_name} e {conflict.second.patient_name}</p>
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => openEditShift(conflict.first)} className="text-[11px] font-semibold text-[#A64D78] underline">Ver primeiro</button>
+                  <button type="button" onClick={() => openEditShift(conflict.second)} className="text-[11px] font-semibold text-[#A64D78] underline">Ver segundo</button>
+                </div>
+              </div>
+            ))}
+            {scheduleConflicts.length > 5 && <p className="text-[11px] text-[#8C2D41]">E mais {scheduleConflicts.length - 5} conflito(s).</p>}
+          </div>
+        </section>
+      )}
+
       {viewMode === 'mes' && (
         <section className="rounded-2xl border border-[#EFE4E9] bg-white overflow-hidden">
           <div className="px-5 py-4 border-b border-[#EFE4E9] flex items-center justify-between gap-3">
@@ -569,12 +699,17 @@ export const ShiftsView: React.FC = () => {
                     className="w-full rounded-xl border border-[#EFE4E9] px-3.5 py-2 text-sm focus:border-[#D98BA7] focus:outline-none"
                   >
                     <option value="">Sem cobertura (definir depois)</option>
-                    {professionals.map((pr) => (
-                      <option key={pr.id} value={pr.id}>
-                        {pr.full_name}
-                      </option>
-                    ))}
+                    {professionals.map((pr) => {
+                      const unavailable = !availableProfessionals.some((available) => available.id === pr.id);
+                      return <option key={pr.id} value={pr.id}>{pr.full_name}{unavailable ? ' · conflito de horário' : ''}</option>;
+                    })}
                   </select>
+                  {selectedProfessionalConflicts.length > 0 && (
+                    <p className="mt-1.5 text-[11px] text-[#8C2D41]">Atenção: este profissional já possui {selectedProfessionalConflicts.length} plantão(ões) sobreposto(s) neste horário. Escolha outro profissional ou ajuste o período.</p>
+                  )}
+                  {startAtLocal && endAtLocal && availableProfessionals.length > 0 && (
+                    <p className="mt-1.5 text-[11px] text-[#39704E]">{availableProfessionals.length} profissional(is) sem conflito de horário identificado.</p>
+                  )}
                 </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
