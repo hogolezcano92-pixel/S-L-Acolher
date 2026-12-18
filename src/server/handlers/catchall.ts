@@ -44,6 +44,24 @@ async function scanUncoveredShiftAlerts(manager: ApiProfile) {
   const alertedDocumentIds = new Set(documentAlerts.map(alert => alert.message));
   const attendanceByShift = new Map(attendance.map(item => [item.shift_id, item]));
   const knownMessages = new Set(existing.map(item => item.message));
+
+  // Solicita confirmação antecipada ao profissional responsável por plantões nas próximas 24h.
+  // O lembrete é enviado uma única vez; a confirmação é registrada pelo próprio profissional.
+  const professionalById = new Map(professionals.map(item => [item.id, item]));
+  for (const shift of shifts) {
+    if (shift.is_demo === true || shift.status !== "agendado" || shift.professional_confirmed_at || shift.professional_confirmation_requested_at) continue;
+    const start = new Date(shift.start_at);
+    if (start <= now || start.getTime() > now.getTime() + 24 * 60 * 60 * 1000) continue;
+    const assignedId = shift.replacement_professional_id || shift.professional_id;
+    if (!assignedId) continue;
+    const professional = professionalById.get(assignedId);
+    if (!professional?.profile_id) continue;
+    const patientName = patientMap.get(shift.patient_id) ?? "Paciente";
+    const startLabel = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" }).format(start);
+    await notify(professional.profile_id, "profissional", shift.patient_id, "confirmacao_plantao", "Confirme seu próximo plantão", `${patientName} · ${startLabel}. Confirme sua presença na área Minha Escala.`);
+    await adminRest(`shifts?id=eq.${enc(shift.id)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ professional_confirmation_requested_at: now.toISOString(), updated_at: now.toISOString() }) });
+  }
+
   const uncovered = shifts.filter(shift => {
     const start = new Date(shift.start_at);
     return shift.is_demo !== true
@@ -157,6 +175,35 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       .map(String).filter(Boolean);
     const route = "/" + path.join("/");
     const method = req.method ?? "GET";
+    // Vercel Cron: tarefas operacionais em segundo plano, mesmo sem usuários conectados.
+    if (route === "/cron/operations" && method === "GET") {
+      const cronSecret = process.env.CRON_SECRET;
+      if (!cronSecret || req.headers.authorization !== `Bearer ${cronSecret}`) return fail(res, 401, "Não autorizado.");
+      const managers = await rows("profiles", "&role=eq.gestao&status=eq.ativo");
+      const now = new Date();
+      const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
+      const [shiftsForSummary, docsForSummary, incidentsForSummary, notificationsForSummary] = await Promise.all([
+        rows("shifts", "&status=neq.cancelado&limit=1000"),
+        rows("documents", "&category=eq.documento_profissional&expiration_date=not.is.null&is_demo=eq.false"),
+        rows("incidents", "&status=in.(aberta,em_analise)&limit=1000"),
+        rows("notifications", `&event_type=eq.resumo_operacional_diario&created_at=gte.${enc(dayStart)}&limit=1000`),
+      ]);
+      const horizon = now.getTime() + 24 * 60 * 60 * 1000;
+      const uncoveredCount = shiftsForSummary.filter(s => !s.is_demo && !s.professional_id && !s.replacement_professional_id && new Date(s.start_at).getTime() >= now.getTime() && new Date(s.start_at).getTime() <= horizon).length;
+      const pendingConfirmationCount = shiftsForSummary.filter(s => !s.is_demo && s.status === "agendado" && new Date(s.start_at).getTime() >= now.getTime() && new Date(s.start_at).getTime() <= horizon && !s.professional_confirmed_at).length;
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const expiringDocs = docsForSummary.filter(d => {
+        const days = Math.ceil((new Date(`${d.expiration_date}T00:00:00`).getTime() - today.getTime()) / 86400000);
+        return days <= 30;
+      }).length;
+      for (const manager of managers) {
+        await scanUncoveredShiftAlerts({ id: manager.id, role: "gestao" } as ApiProfile);
+        if (notificationsForSummary.some(n => n.recipient_profile_id === manager.id)) continue;
+        await notify(manager.id, null, null, "resumo_operacional_diario", "Resumo operacional diário", `Próximas 24h: ${uncoveredCount} plantão(ões) sem cobertura e ${pendingConfirmationCount} confirmação(ões) pendente(s). Documentos vencidos ou próximos do vencimento: ${expiringDocs}. Ocorrências abertas: ${incidentsForSummary.length}.`);
+      }
+      return res.status(200).json({ ok: true, managersNotified: managers.length });
+    }
+
     const profile = await getAuthenticatedProfile(req.headers.authorization);
     if (!profile) return fail(res, 401, "Sessão não autenticada ou expirada.");
     const body = asBody(req.body);
@@ -546,6 +593,8 @@ export default async function handler(req: Req, res: Res): Promise<void> {
           replacement_name: prMap.get(s.replacement_professional_id)?.full_name ?? null,
           check_in_at: canAttendance ? a.check_in_at ?? null : null,
           check_out_at: canAttendance ? a.check_out_at ?? null : null,
+          professional_confirmed_at: s.professional_confirmed_at ?? null,
+          professional_confirmation_requested_at: s.professional_confirmation_requested_at ?? null,
           check_in_lat: profile.role === "gestao" ? a.check_in_lat ?? null : undefined,
           check_in_lng: profile.role === "gestao" ? a.check_in_lng ?? null : undefined,
           check_out_lat: profile.role === "gestao" ? a.check_out_lat ?? null : undefined,
@@ -560,6 +609,21 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       }).filter(Boolean);
       return res.status(200).json({ shifts: output });
     }
+    const confirmShift = route.match(/^\/shifts\/([^/]+)\/confirm$/);
+    if (confirmShift && method === "PATCH") {
+      if (profile.role !== "profissional" || !profile.professionalId) return fail(res, 403, "Somente o profissional escalado pode confirmar presença.");
+      const shift = (await rows("shifts", `&id=eq.${enc(confirmShift[1]!)}&limit=1`))[0];
+      if (!shift || shift.status !== "agendado" || new Date(shift.start_at) <= new Date()) return fail(res, 404, "Plantão futuro agendado não encontrado.");
+      if (shift.professional_id !== profile.professionalId && shift.replacement_professional_id !== profile.professionalId) return fail(res, 403, "Este plantão não pertence à sua escala.");
+      const confirmedAt = iso();
+      await adminRest(`shifts?id=eq.${enc(shift.id)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ professional_confirmed_at: confirmedAt, updated_at: confirmedAt }) });
+      const managers = await rows("profiles", "&role=eq.gestao&status=eq.ativo");
+      const patient = (await rows("patients", `&id=eq.${enc(shift.patient_id)}&limit=1`))[0];
+      for (const manager of managers) await notify(manager.id, "gestao", shift.patient_id, "confirmacao_plantao_recebida", "Presença confirmada", `${profile.fullName} confirmou o plantão de ${patient?.full_name ?? "Paciente"}.`);
+      await audit(profile, "SHIFT_PRESENCE_CONFIRMED", "shifts", shift.id);
+      return res.status(200).json({ confirmedAt });
+    }
+
     if (route === "/shifts" && method === "POST") {
       if (profile.role !== "gestao") return fail(res, 403, "Apenas a Gestão pode criar escalas.");
       const patientId = clean(body.patientId), startAt = clean(body.startAt), endAt = clean(body.endAt);
