@@ -70,7 +70,7 @@ export default async function handler(
 
       const [professionals, assignments] = await Promise.all([
         adminRest<Array<Record<string, unknown>>>(
-          "professionals?select=*&order=status.asc,full_name.asc",
+          "professionals?select=*&deleted_at=is.null&order=status.asc,full_name.asc",
         ),
         adminRest<Array<Record<string, unknown>>>(
           "professional_patient_assignments?select=*,patients(full_name)&active=eq.true",
@@ -92,6 +92,38 @@ export default async function handler(
       return;
     }
 
+
+    if (request.method === "DELETE") {
+      if (profile.role !== "gestao") {
+        response.status(403).json({ error: "Apenas a Gestão pode remover profissionais." });
+        return;
+      }
+      const rawId = request.query?.id;
+      const id = Array.isArray(rawId) ? rawId[0] : rawId;
+      if (!id) {
+        response.status(400).json({ error: "Identificador do profissional ausente." });
+        return;
+      }
+      const existing = await adminRest<Array<{ id: string; profile_id: string; full_name: string; deleted_at: string | null }>>(
+        `professionals?select=id,profile_id,full_name,deleted_at&id=eq.${encodeURIComponent(id)}&limit=1`,
+      );
+      if (!existing[0] || existing[0].deleted_at) {
+        response.status(404).json({ error: "Profissional não encontrado ou já removido." });
+        return;
+      }
+      const now = new Date().toISOString();
+      await adminRest(`professionals?id=eq.${encodeURIComponent(id)}&deleted_at=is.null`, {
+        method: "PATCH", headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({ status: "inativo", deleted_at: now, updated_at: now }),
+      });
+      await adminRest(`profiles?id=eq.${encodeURIComponent(existing[0].profile_id)}`, {
+        method: "PATCH", headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({ status: "inativo", deleted_at: now, updated_at: now }),
+      });
+      await writeAudit(profile, "PROFESSIONAL_REMOVED", id, `${existing[0].full_name} — cadastro removido; histórico preservado.`);
+      response.status(200).json({ message: "Cadastro removido. Os históricos e registros assistenciais foram preservados." });
+      return;
+    }
 
     if (request.method === "PUT") {
       if (profile.role !== "gestao") {
