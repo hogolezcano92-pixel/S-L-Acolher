@@ -137,6 +137,13 @@ export interface Shift {
   end_at: string;
   status: ShiftStatus;
   notes: string | null;
+  absence_request?: {
+    id: string;
+    status: 'pendente' | 'aprovada' | 'recusada';
+    reason: string;
+    professional_id: string;
+    created_at: string;
+  } | null;
   check_in_at: string | null;
   check_in_lat?: number | null;
   check_in_lng?: number | null;
