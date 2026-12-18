@@ -45,6 +45,12 @@ export const LoginView: React.FC<LoginViewProps> = ({ onAuthenticated }) => {
   const [error, setError] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
   const [imgFailed, setImgFailed] = useState(false);
+  const [showLoginIntro, setShowLoginIntro] = useState(true);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setShowLoginIntro(false), 5000);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     apiFetch<{ hasAdmin: boolean }>('/api/auth/status')
@@ -201,6 +207,18 @@ export const LoginView: React.FC<LoginViewProps> = ({ onAuthenticated }) => {
 
   return (
     <div className="min-h-screen bg-[linear-gradient(135deg,#fff_0%,#fdf7fa_55%,#f8eaf0_100%)] flex flex-col lg:flex-row">
+      {showLoginIntro && (
+        <div className="sl-login-intro-overlay fixed inset-0 z-[120] flex items-center justify-center px-6" role="status" aria-live="polite" aria-label="S&L Acolher">
+          <div className="text-center">
+            <div className="mx-auto mb-5 flex h-24 w-24 items-center justify-center rounded-[2rem] bg-white/85 shadow-[0_18px_50px_rgba(105,55,78,0.12)]">
+              <BrandMark className="h-16 w-16" />
+            </div>
+            <div className="font-display text-3xl font-bold tracking-tight text-[#A64D78]">S&amp;L Acolher</div>
+            <div className="mt-1 text-sm font-semibold tracking-[0.2em] text-[#A64D78]">CUIDADOS</div>
+            <div className="mx-auto mt-6 h-1 w-16 rounded-full bg-[#D98BA7]/70" />
+          </div>
+        </div>
+      )}
       {/* Left: Auth & Brand Column */}
       <div className="flex-1 flex flex-col justify-center px-5 py-8 sm:px-10 lg:px-14 xl:px-20 bg-white/90 backdrop-blur-sm">
         <div className="w-full max-w-[520px] mx-auto">
