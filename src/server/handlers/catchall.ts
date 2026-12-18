@@ -369,9 +369,8 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         const ids = await familyPatientIds(profile.familyMemberId!);
         if (ids.length) shifts = await rows("shifts", `&patient_id=in.(${ids.map(enc).join(",")})&status=neq.cancelado&order=start_at.asc`);
       }
-      const [enriched, attendance, patients, professionals, links] = await Promise.all([
+      const [enriched, attendance, patients, professionals] = await Promise.all([
         addNames(shifts), rows("shift_attendance", ""), rows("patients", ""), rows("professionals", ""),
-        profile.role === "familiar" ? rows("patient_family_links", `&family_member_id=eq.${enc(profile.familyMemberId!)}`) : Promise.resolve([]),
       ]);
       const attMap = new Map(attendance.map(x => [x.shift_id, x]));
       const pMap = new Map(patients.map(x => [x.id, x]));
