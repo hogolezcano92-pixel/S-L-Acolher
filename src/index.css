@@ -124,11 +124,6 @@
   animation: sl-content-in 260ms ease-out both;
 }
 
-/* Entrada pós-login da Gestão: duração ampliada para 10 segundos. */
-.sl-main-content.sl-management-intro {
-  animation-duration: 10s;
-}
-
 @keyframes sl-content-in {
   from { opacity: 0; transform: translateY(5px); }
   to { opacity: 1; transform: translateY(0); }
@@ -231,4 +226,35 @@
   .sl-main-content .bg-white.rounded-2xl.border {
     border-radius: 1.15rem;
   }
+}
+
+
+/* Apresentação pós-login exclusiva da Gestão Operacional. */
+.sl-management-intro-overlay {
+  background: radial-gradient(circle at 50% 42%, rgba(255, 249, 252, 0.98) 0%, rgba(247, 232, 238, 0.97) 52%, rgba(232, 199, 213, 0.96) 100%);
+  animation: sl-intro-overlay-in 420ms ease-out both;
+}
+
+.sl-management-intro-card {
+  animation: sl-intro-card-in 650ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+.sl-management-intro-progress {
+  transform-origin: left center;
+  animation: sl-intro-progress 10s linear both;
+}
+
+@keyframes sl-intro-overlay-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes sl-intro-card-in {
+  from { opacity: 0; transform: translateY(18px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes sl-intro-progress {
+  from { width: 0%; }
+  to { width: 100%; }
 }
