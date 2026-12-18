@@ -20,6 +20,9 @@ export const IncidentsView: React.FC = () => {
   const [resStatus, setResStatus] = useState<'aberta' | 'em_analise' | 'resolvida'>('resolvida');
   const [resNotes, setResNotes] = useState('');
   const [resRelease, setResRelease] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'todos' | 'aberta' | 'em_analise' | 'resolvida'>('todos');
+  const [severityFilter, setSeverityFilter] = useState<'todas' | 'baixa' | 'media' | 'alta' | 'critica'>('todas');
 
   const load = async () => {
     setLoading(true);
@@ -41,6 +44,13 @@ export const IncidentsView: React.FC = () => {
   useEffect(() => {
     load();
   }, []);
+
+  const filteredIncidents = incidents.filter((incident) => {
+    if (statusFilter !== 'todos' && incident.status !== statusFilter) return false;
+    if (severityFilter !== 'todas' && incident.severity !== severityFilter) return false;
+    const query = searchTerm.trim().toLocaleLowerCase('pt-BR');
+    return !query || [incident.patient_name, incident.title, incident.description, incident.professional_name].some((value) => (value || '').toLocaleLowerCase('pt-BR').includes(query));
+  });
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -110,15 +120,21 @@ export const IncidentsView: React.FC = () => {
         <div className="rounded-xl bg-[#F8E1E5] px-4 py-3 text-sm text-[#8C2D41]">{error}</div>
       )}
 
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <input type="search" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Pesquisar paciente, título ou descrição..." aria-label="Pesquisar ocorrências" className="w-full rounded-xl border border-[#EFE4E9] bg-white px-3.5 py-2.5 text-sm text-[#39333A] focus:border-[#D98BA7] focus:outline-none" />
+        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)} aria-label="Filtrar por situação" className="w-full rounded-xl border border-[#EFE4E9] bg-white px-3 py-2.5 text-sm text-[#39333A]"><option value="todos">Todas as situações</option><option value="aberta">Abertas</option><option value="em_analise">Em análise</option><option value="resolvida">Resolvidas</option></select>
+        <select value={severityFilter} onChange={(e) => setSeverityFilter(e.target.value as typeof severityFilter)} aria-label="Filtrar por gravidade" className="w-full rounded-xl border border-[#EFE4E9] bg-white px-3 py-2.5 text-sm text-[#39333A]"><option value="todas">Todas as gravidades</option><option value="baixa">Baixa</option><option value="media">Média</option><option value="alta">Alta</option><option value="critica">Crítica</option></select>
+      </div>
+
       <div className="bg-white rounded-2xl border border-[#EFE4E9] divide-y divide-[#EFE4E9]">
         {loading ? (
           <div className="p-8 text-sm text-[#89818A]">Carregando ocorrências...</div>
-        ) : incidents.length === 0 ? (
+        ) : filteredIncidents.length === 0 ? (
           <div className="p-10 text-center text-sm text-[#89818A]">
-            Nenhuma ocorrência registrada.
+            Nenhuma ocorrência corresponde aos filtros selecionados.
           </div>
         ) : (
-          incidents.map((inc) => (
+          filteredIncidents.map((inc) => (
             <div key={inc.id} className="p-5 flex flex-col lg:flex-row lg:items-start justify-between gap-4">
               <div className="space-y-1.5 flex-1">
                 <div className="flex flex-wrap items-center gap-2 text-xs text-[#89818A] tabular-nums">
