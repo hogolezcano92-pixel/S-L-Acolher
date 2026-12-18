@@ -31,6 +31,26 @@ export default async function handler(
       headers: { Prefer: "return=minimal" },
       body: JSON.stringify({ profile_id: userId, full_name: fullName, email, phone: phone || null, status: "pendente" }),
     });
+    try {
+      const primaryAdmins = await adminRest<Array<{ id: string }>>(
+        "profiles?select=id&is_primary_admin=eq.true&status=eq.ativo&limit=1",
+      );
+      if (primaryAdmins[0]) {
+        await adminRest("notifications", {
+          method: "POST",
+          headers: { Prefer: "return=minimal" },
+          body: JSON.stringify({
+            recipient_profile_id: primaryAdmins[0].id,
+            event_type: "admin_registration_request",
+            title: "Nova solicitação de gestor",
+            message: `${fullName} solicitou acesso à Gestão Operacional. Acesse Aprovação de gestores para analisar.`,
+            is_read: false,
+          }),
+        });
+      }
+    } catch (notificationError) {
+      console.error("S&L Acolher admin request notification error:", notificationError);
+    }
     response.status(201).json({ message: "Solicitação enviada. Seu acesso ficará disponível após a aprovação do gestor principal." });
   } catch (error) {
     console.error("S&L Acolher admin registration request error:", error);
