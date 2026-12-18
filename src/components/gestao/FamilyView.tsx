@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link2, Plus, ShieldAlert, ShieldCheck, X } from 'lucide-react';
+import { Link2, Plus, ShieldAlert, ShieldCheck, X, Search, ChevronDown } from 'lucide-react';
 import { apiFetch } from '../../lib/api.ts';
 import { ProfileAvatar, uploadProfilePhoto } from '../ProfileAvatar.tsx';
 import type { FamilyMember, Patient, PatientFamilyLink } from '../../types.ts';
@@ -20,6 +20,9 @@ export const FamilyView: React.FC = () => {
   const [patientId, setPatientId] = useState('');
   const [saving, setSaving] = useState(false);
   const [pendingPhoto, setPendingPhoto] = useState<File | null>(null);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'todos' | 'ativo' | 'suspenso'>('todos');
+  const [expandedFamilyId, setExpandedFamilyId] = useState<string | null>(null);
 
   const [linkModalFamily, setLinkModalFamily] = useState<FamilyMember | null>(null);
   const [linkPatientId, setLinkPatientId] = useState('');
@@ -168,6 +171,20 @@ export const FamilyView: React.FC = () => {
     { key: 'can_view_documents', label: 'Documentos' },
   ];
 
+  const filteredFamilyMembers = familyMembers.filter((fm) => {
+    if (statusFilter !== 'todos' && fm.status !== statusFilter) return false;
+    const q = search.trim().toLocaleLowerCase('pt-BR');
+    if (!q) return true;
+    const fmLinks = links.filter((link) => link.family_member_id === fm.id);
+    return (
+      fm.full_name.toLocaleLowerCase('pt-BR').includes(q) ||
+      fm.email.toLocaleLowerCase('pt-BR').includes(q) ||
+      (fm.phone || '').toLocaleLowerCase('pt-BR').includes(q) ||
+      (fm.relationship || '').toLocaleLowerCase('pt-BR').includes(q) ||
+      fmLinks.some((link) => (link.patient_name || '').toLocaleLowerCase('pt-BR').includes(q))
+    );
+  });
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -191,6 +208,27 @@ export const FamilyView: React.FC = () => {
         <div className="rounded-xl bg-[#F8E1E5] px-4 py-3 text-sm text-[#8C2D41]">{error}</div>
       )}
 
+      <div className="flex flex-col sm:flex-row gap-3">
+        <div className="relative flex-1">
+          <Search className="w-4 h-4 text-[#89818A] absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar familiar, e-mail, telefone ou paciente..." className="w-full rounded-xl border border-[#EFE4E9] bg-white pl-10 pr-4 py-2.5 text-sm text-[#39333A] focus:border-[#D98BA7] focus:outline-none" />
+        </div>
+        <div className="flex items-center gap-1 p-1 bg-white border border-[#EFE4E9] rounded-xl shrink-0">
+          {(['todos', 'ativo', 'suspenso'] as const).map((statusOption) => (
+            <button key={statusOption} type="button" onClick={() => setStatusFilter(statusOption)} className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors cursor-pointer ${statusFilter === statusOption ? 'bg-[#F7E8EE] text-[#39333A]' : 'text-[#89818A] hover:text-[#39333A]'}`}>
+              {statusOption === 'todos' ? 'Todos' : statusOption === 'ativo' ? 'Ativos' : 'Suspensos'}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="flex flex-wrap gap-2 text-xs text-[#89818A]">
+        <span>{familyMembers.length} familiar(es) cadastrado(s)</span><span>·</span>
+        <span>{familyMembers.filter((fm) => fm.status === 'ativo').length} acesso(s) ativo(s)</span><span>·</span>
+        <span>{familyMembers.filter((fm) => fm.status === 'suspenso').length} suspenso(s)</span><span>·</span>
+        <span>{filteredFamilyMembers.length} resultado(s)</span>
+      </div>
+
       <div className="space-y-4">
         {loading ? (
           <div className="bg-white rounded-2xl border border-[#EFE4E9] p-8 text-sm text-[#89818A]">
@@ -200,9 +238,12 @@ export const FamilyView: React.FC = () => {
           <div className="bg-white rounded-2xl border border-[#EFE4E9] p-10 text-center text-sm text-[#89818A]">
             Nenhum familiar cadastrado até o momento.
           </div>
+        ) : filteredFamilyMembers.length === 0 ? (
+          <div className="bg-white rounded-2xl border border-[#EFE4E9] p-10 text-center text-sm text-[#89818A]">Nenhum familiar corresponde à busca ou ao filtro selecionado.</div>
         ) : (
-          familyMembers.map((fm) => {
+          filteredFamilyMembers.map((fm) => {
             const fmLinks = links.filter((l) => l.family_member_id === fm.id);
+            const isExpanded = expandedFamilyId === fm.id;
             return (
               <div
                 key={fm.id}
@@ -229,7 +270,11 @@ export const FamilyView: React.FC = () => {
                       </strong>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button type="button" onClick={() => setExpandedFamilyId(isExpanded ? null : fm.id)} aria-expanded={isExpanded} className="flex items-center gap-1.5 rounded-xl border border-[#EFE4E9] bg-white hover:bg-[#FDF8FA] px-3 py-1.5 text-xs font-medium text-[#39333A] cursor-pointer">
+                      <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
+                      {isExpanded ? 'Recolher' : `Gerenciar vínculos · ${fmLinks.length}`}
+                    </button>
                     <button
                       type="button"
                       onClick={() => {
@@ -266,7 +311,7 @@ export const FamilyView: React.FC = () => {
                 </div>
 
                 {/* Patient links + permission checkboxes */}
-                {fmLinks.length === 0 ? (
+                {isExpanded && (fmLinks.length === 0 ? (
                   <div className="text-xs text-[#89818A] border-t border-[#EFE4E9] pt-3">
                     Nenhum paciente vinculado a este familiar.
                   </div>
@@ -302,7 +347,7 @@ export const FamilyView: React.FC = () => {
                       </div>
                     ))}
                   </div>
-                )}
+                ))}
               </div>
             );
           })
