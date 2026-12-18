@@ -23,6 +23,43 @@ async function notify(profileId: string | null, role: string | null, patientId: 
     event_type: event, title, message,
   }) });
 }
+
+async function scanUncoveredShiftAlerts(manager: ApiProfile) {
+  if (manager.role !== "gestao") return;
+  const now = new Date();
+  const horizon = new Date(now.getTime() + 72 * 60 * 60 * 1000);
+  const since = new Date(now.getTime() - 72 * 60 * 60 * 1000).toISOString();
+  const [shifts, patients, existing] = await Promise.all([
+    rows("shifts", "&order=start_at.asc&limit=500"),
+    rows("patients", "&status=eq.ativo"),
+    rows("notifications", `&recipient_profile_id=eq.${enc(manager.id)}&event_type=eq.plantao_sem_cobertura&created_at=gte.${enc(since)}&limit=500`),
+  ]);
+  const patientMap = new Map(patients.map(patient => [patient.id, patient.full_name]));
+  const knownMessages = new Set(existing.map(item => item.message));
+  const uncovered = shifts.filter(shift => {
+    const start = new Date(shift.start_at);
+    return shift.is_demo !== true
+      && shift.status !== "cancelado"
+      && !shift.professional_id
+      && !shift.replacement_professional_id
+      && start >= now
+      && start <= horizon;
+  });
+  for (const shift of uncovered) {
+    const patientName = patientMap.get(shift.patient_id) ?? "Paciente";
+    const startLabel = new Intl.DateTimeFormat("pt-BR", {
+      timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short",
+    }).format(new Date(shift.start_at));
+    const message = `${patientName} · início previsto: ${startLabel} · plantão sem profissional atribuído.`;
+    if (knownMessages.has(message)) continue;
+    const hoursUntilStart = (new Date(shift.start_at).getTime() - now.getTime()) / 3600000;
+    const title = hoursUntilStart <= 24
+      ? "Atenção: plantão descoberto nas próximas 24 horas"
+      : "Plantão futuro aguardando cobertura";
+    await notify(manager.id, null, shift.patient_id, "plantao_sem_cobertura", title, message);
+    knownMessages.add(message);
+  }
+}
 async function rows<T extends Row = Row>(table: string, query: string): Promise<T[]> {
   return adminRest<T[]>(`${table}?select=*${query}`);
 }
@@ -931,6 +968,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
 
     // NOTIFICATIONS / SETTINGS / AUDIT
     if (route === "/notifications" && method === "GET") {
+      if (profile.role === "gestao") await scanUncoveredShiftAlerts(profile);
       const notifications = await rows("notifications", `&recipient_profile_id=eq.${enc(profile.id)}&order=created_at.desc&limit=40`);
       return res.status(200).json({ notifications });
     }
