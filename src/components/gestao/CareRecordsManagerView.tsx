@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Eye, EyeOff, RefreshCw } from 'lucide-react';
+import { ChevronDown, Eye, EyeOff, RefreshCw, Search } from 'lucide-react';
 import { apiFetch, formatDateTimeBr, recordTypeLabel } from '../../lib/api.ts';
 import type { CareRecord, Handover, VitalSign } from '../../types.ts';
 
@@ -21,6 +21,11 @@ export const CareRecordsManagerView: React.FC = () => {
   const [vitals, setVitals] = useState<VitalSign[]>([]);
   const [handovers, setHandovers] = useState<Handover[]>([]);
   const [loading, setLoading] = useState(true);
+  const [searchPatient, setSearchPatient] = useState('');
+  const [expandedPatientId, setExpandedPatientId] = useState<string | null>(null);
+
+  const matchesPatient = (name: string) => name.toLocaleLowerCase('pt-BR').includes(searchPatient.trim().toLocaleLowerCase('pt-BR'));
+  const togglePatient = (patientId: string) => setExpandedPatientId(current => current === patientId ? null : patientId);
 
   const load = async () => {
     setLoading(true);
@@ -100,16 +105,29 @@ export const CareRecordsManagerView: React.FC = () => {
         ))}
       </div>
 
+
+      <div className="relative w-full sm:max-w-sm">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#A397A0]" />
+        <input
+          type="search"
+          value={searchPatient}
+          onChange={(event) => setSearchPatient(event.target.value)}
+          placeholder="Pesquisar pelo nome do paciente..."
+          aria-label="Pesquisar pelo nome do paciente"
+          className="w-full rounded-xl border border-[#EFE4E9] bg-white py-2.5 pl-9 pr-3 text-sm text-[#39333A] outline-none focus:border-[#D8A8BA]"
+        />
+      </div>
+
       {tab === 'evolucoes' && (
         <div className="space-y-4">
           {records.length === 0 ? <div className="rounded-2xl border border-[#EFE4E9] bg-white p-10 text-center text-sm text-[#89818A]">Nenhuma evolução registrada.</div> :
-            groupByPatient(records).map((group) => (
+            groupByPatient(records).filter((group) => matchesPatient(group.patientName)).map((group) => (
               <section key={group.patientId} className="overflow-hidden rounded-2xl border border-[#EFE4E9] bg-white">
-                <header className="flex items-center justify-between gap-3 border-b border-[#EFE4E9] bg-[#FDF8FA] px-4 py-3">
-                  <div><h2 className="font-semibold text-sm text-[#39333A]">{group.patientName}</h2><p className="text-xs text-[#89818A]">{group.items.length} registro(s) de evolução</p></div>
-                  <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-[#765766]">{group.items.length}</span>
-                </header>
-                <div className="divide-y divide-[#F0E7EB]">
+                <button type="button" onClick={() => togglePatient(group.patientId)} aria-expanded={expandedPatientId === group.patientId} className="flex w-full items-center justify-between gap-3 bg-[#FDF8FA] px-4 py-3 text-left hover:bg-[#FAF0F4] cursor-pointer">
+                  <div><h2 className="font-semibold text-sm text-[#39333A]">{group.patientName}</h2><p className="text-xs text-[#89818A]">{group.items.length} registro(s) de evolução · {expandedPatientId === group.patientId ? 'Clique para recolher' : 'Clique para visualizar'}</p></div>
+                  <div className="flex items-center gap-3"><span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-[#765766]">{group.items.length}</span><ChevronDown className={`w-4 h-4 text-[#765766] transition-transform ${expandedPatientId === group.patientId ? 'rotate-180' : ''}`} /></div>
+                </button>
+                {expandedPatientId === group.patientId && <div className="divide-y divide-[#F0E7EB]">
                   {[...group.items].sort((a,b)=>b.created_at.localeCompare(a.created_at)).map((rec) => (
                     <article key={rec.id} className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                       <div className="min-w-0 flex-1 space-y-2">
@@ -131,10 +149,10 @@ export const CareRecordsManagerView: React.FC = () => {
       {tab === 'sinais' && (
         <div className="space-y-4">
           {vitals.length === 0 ? <div className="rounded-2xl border border-[#EFE4E9] bg-white p-10 text-center text-sm text-[#89818A]">Nenhum sinal vital registrado.</div> :
-            groupByPatient(vitals).map((group) => (
+            groupByPatient(vitals).filter((group) => matchesPatient(group.patientName)).map((group) => (
               <section key={group.patientId} className="overflow-hidden rounded-2xl border border-[#EFE4E9] bg-white">
-                <header className="flex items-center justify-between gap-3 border-b border-[#EFE4E9] bg-[#FDF8FA] px-4 py-3"><div><h2 className="font-semibold text-sm text-[#39333A]">{group.patientName}</h2><p className="text-xs text-[#89818A]">{group.items.length} aferição(ões)</p></div><span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-[#765766]">{group.items.length}</span></header>
-                <div className="divide-y divide-[#F0E7EB]">
+                <button type="button" onClick={() => togglePatient(group.patientId)} aria-expanded={expandedPatientId === group.patientId} className="flex w-full items-center justify-between gap-3 bg-[#FDF8FA] px-4 py-3 text-left hover:bg-[#FAF0F4] cursor-pointer"><div><h2 className="font-semibold text-sm text-[#39333A]">{group.patientName}</h2><p className="text-xs text-[#89818A]">{group.items.length} aferição(ões) · {expandedPatientId === group.patientId ? 'Clique para recolher' : 'Clique para visualizar'}</p></div><div className="flex items-center gap-3"><span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-[#765766]">{group.items.length}</span><ChevronDown className={`w-4 h-4 text-[#765766] transition-transform ${expandedPatientId === group.patientId ? 'rotate-180' : ''}`} /></div></button>
+                {expandedPatientId === group.patientId && <div className="divide-y divide-[#F0E7EB]">
                   {[...group.items].sort((a,b)=>b.created_at.localeCompare(a.created_at)).map((v) => (
                     <article key={v.id} className="p-4 sm:p-5 space-y-3">
                       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"><p className="text-xs text-[#89818A]">{v.professional_name} · {formatDateTimeBr(v.created_at)}</p><button type="button" onClick={() => toggleVitalRelease(v)} className={`flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium shrink-0 cursor-pointer ${v.released_to_family ? 'bg-[#DCEFE5] text-[#1F5B3F]' : 'border border-[#EFE4E9] bg-white text-[#89818A]'}`}>{v.released_to_family ? <><Eye className="w-3.5 h-3.5"/>Liberado à família</> : <><EyeOff className="w-3.5 h-3.5"/>Restrito à equipe</>}</button></div>
@@ -151,10 +169,10 @@ export const CareRecordsManagerView: React.FC = () => {
       {tab === 'passagens' && (
         <div className="space-y-4">
           {handovers.length === 0 ? <div className="rounded-2xl border border-[#EFE4E9] bg-white p-10 text-center text-sm text-[#89818A]">Nenhuma passagem de plantão registrada.</div> :
-            groupByPatient(handovers).map((group) => (
+            groupByPatient(handovers).filter((group) => matchesPatient(group.patientName)).map((group) => (
               <section key={group.patientId} className="overflow-hidden rounded-2xl border border-[#EFE4E9] bg-white">
-                <header className="flex items-center justify-between gap-3 border-b border-[#EFE4E9] bg-[#FDF8FA] px-4 py-3"><div><h2 className="font-semibold text-sm text-[#39333A]">{group.patientName}</h2><p className="text-xs text-[#89818A]">{group.items.length} passagem(ns) de plantão</p></div><span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-[#765766]">{group.items.length}</span></header>
-                <div className="divide-y divide-[#F0E7EB]">{[...group.items].sort((a,b)=>b.created_at.localeCompare(a.created_at)).map((h)=><article key={h.id} className="p-4 sm:p-5 space-y-2"><p className="text-xs text-[#89818A]">Passagem realizada por <strong className="text-[#39333A]">{h.from_professional_name}</strong> · {formatDateTimeBr(h.created_at)}</p><p className="text-sm leading-relaxed text-[#514951] whitespace-pre-wrap break-words">{h.summary}</p>{h.pending_tasks && <div className="rounded-lg bg-[#FBF8FA] p-3 text-xs text-[#6F6670]"><strong>Pendências:</strong> {h.pending_tasks}</div>}{h.medication_alerts && <div className="rounded-lg bg-[#FFF6F4] p-3 text-xs text-[#8C2D41]"><strong>Alertas:</strong> {h.medication_alerts}</div>}</article>)}</div>
+                <button type="button" onClick={() => togglePatient(group.patientId)} aria-expanded={expandedPatientId === group.patientId} className="flex w-full items-center justify-between gap-3 bg-[#FDF8FA] px-4 py-3 text-left hover:bg-[#FAF0F4] cursor-pointer"><div><h2 className="font-semibold text-sm text-[#39333A]">{group.patientName}</h2><p className="text-xs text-[#89818A]">{group.items.length} passagem(ns) de plantão · {expandedPatientId === group.patientId ? 'Clique para recolher' : 'Clique para visualizar'}</p></div><div className="flex items-center gap-3"><span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-[#765766]">{group.items.length}</span><ChevronDown className={`w-4 h-4 text-[#765766] transition-transform ${expandedPatientId === group.patientId ? 'rotate-180' : ''}`} /></div></button>
+                {expandedPatientId === group.patientId && <div className="divide-y divide-[#F0E7EB]">{[...group.items].sort((a,b)=>b.created_at.localeCompare(a.created_at)).map((h)=><article key={h.id} className="p-4 sm:p-5 space-y-2"><p className="text-xs text-[#89818A]">Passagem realizada por <strong className="text-[#39333A]">{h.from_professional_name}</strong> · {formatDateTimeBr(h.created_at)}</p><p className="text-sm leading-relaxed text-[#514951] whitespace-pre-wrap break-words">{h.summary}</p>{h.pending_tasks && <div className="rounded-lg bg-[#FBF8FA] p-3 text-xs text-[#6F6670]"><strong>Pendências:</strong> {h.pending_tasks}</div>}{h.medication_alerts && <div className="rounded-lg bg-[#FFF6F4] p-3 text-xs text-[#8C2D41]"><strong>Alertas:</strong> {h.medication_alerts}</div>}</article>)}</div>
               </section>
             ))}
         </div>
