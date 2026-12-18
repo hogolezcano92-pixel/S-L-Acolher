@@ -29,13 +29,19 @@ async function scanUncoveredShiftAlerts(manager: ApiProfile) {
   const now = new Date();
   const horizon = new Date(now.getTime() + 72 * 60 * 60 * 1000);
   const since = new Date(now.getTime() - 72 * 60 * 60 * 1000).toISOString();
-  const [shifts, patients, attendance, existing] = await Promise.all([
+  const documentSince = new Date(now.getTime() - 45 * 24 * 60 * 60 * 1000).toISOString();
+  const [shifts, patients, attendance, existing, professionalDocuments, professionals, documentAlerts] = await Promise.all([
     rows("shifts", "&order=start_at.asc&limit=500"),
     rows("patients", "&status=eq.ativo"),
     rows("shift_attendance", "&limit=1000"),
     rows("notifications", `&recipient_profile_id=eq.${enc(manager.id)}&created_at=gte.${enc(since)}&limit=1000`),
+    rows("documents", "&category=eq.documento_profissional&expiration_date=not.is.null&is_demo=eq.false"),
+    rows("professionals", "&status=eq.ativo"),
+    rows("notifications", `&recipient_profile_id=eq.${enc(manager.id)}&event_type=eq.documento_profissional_vencimento&created_at=gte.${enc(documentSince)}&limit=1000`),
   ]);
   const patientMap = new Map(patients.map(patient => [patient.id, patient.full_name]));
+  const professionalMap = new Map(professionals.map(professional => [professional.id, professional.full_name]));
+  const alertedDocumentIds = new Set(documentAlerts.map(alert => alert.message));
   const attendanceByShift = new Map(attendance.map(item => [item.shift_id, item]));
   const knownMessages = new Set(existing.map(item => item.message));
   const uncovered = shifts.filter(shift => {
@@ -95,6 +101,24 @@ async function scanUncoveredShiftAlerts(manager: ApiProfile) {
     if (knownMessages.has(message)) continue;
     await notify(manager.id, null, shift.patient_id, "saida_pendente_checkin", "Verificar encerramento do plantão", message);
     knownMessages.add(message);
+  }
+
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  for (const doc of professionalDocuments) {
+    const expiry = new Date(`${doc.expiration_date}T00:00:00`);
+    const daysRemaining = Math.ceil((expiry.getTime() - today.getTime()) / 86400000);
+    if (daysRemaining > 30) continue;
+    const professionalName = professionalMap.get(doc.professional_id) ?? "Profissional";
+    const expiryLabel = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo" }).format(expiry);
+    const message = `${professionalName} · ${doc.title} · validade: ${expiryLabel} · documento: ${doc.id}`;
+    if (alertedDocumentIds.has(message)) continue;
+    const title = daysRemaining < 0
+      ? "Documento profissional vencido"
+      : daysRemaining === 0
+        ? "Documento profissional vence hoje"
+        : `Documento profissional vence em ${daysRemaining} dia(s)`;
+    await notify(manager.id, null, null, "documento_profissional_vencimento", title, message);
+    alertedDocumentIds.add(message);
   }
 }
 async function rows<T extends Row = Row>(table: string, query: string): Promise<T[]> {
@@ -919,6 +943,9 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       const patientId=clean(body.patientId),professionalId=clean(body.professionalId);
       if(profile.role==="profissional"&&patientId&&(!profile.professionalId||!await professionalCanPatient(profile.professionalId,patientId)))return fail(res,403,"Você não está vinculado a este paciente.");
       if(profile.role==="profissional"&&category==="documento_profissional"&&professionalId!==profile.professionalId)return fail(res,403,"Você só pode enviar documentos do seu próprio perfil.");
+      const expirationDate = clean(body.expirationDate);
+      if (expirationDate && category !== "documento_profissional") return fail(res, 400, "A validade só pode ser informada para documentos profissionais.");
+      if (expirationDate && (!/^\\d{4}-\\d{2}-\\d{2}$/.test(expirationDate) || Number.isNaN(Date.parse(`${expirationDate}T00:00:00`)))) return fail(res, 400, "Informe uma data de validade válida.");
       const fileBase64=typeof body.fileBase64==="string"?body.fileBase64:"";
       const fileName=clean(body.fileName),mimeType=clean(body.mimeType);
       let storagePath:string|null=null,fileSize:number|null=null;
@@ -938,7 +965,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       const now=iso(),id=crypto.randomUUID();
       const document={id,patient_id:patientId,professional_id:professionalId??(profile.role==="profissional"?profile.professionalId:null),
         uploaded_by_profile_id:profile.id,category,title,description:clean(body.description),file_name:fileName,mime_type:mimeType,
-        file_size:fileSize,storage_path:storagePath,released_to_family:body.releasedToFamily===true,is_demo:false,created_at:now,updated_at:now};
+        file_size:fileSize,storage_path:storagePath,expiration_date:expirationDate||null,released_to_family:body.releasedToFamily===true,is_demo:false,created_at:now,updated_at:now};
       await adminRest("documents",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify(document)});
       await audit(profile,"DOCUMENT_UPLOADED","documents",id,title);
       return res.status(201).json({document});
