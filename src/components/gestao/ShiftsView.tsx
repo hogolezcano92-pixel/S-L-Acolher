@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   Calendar,
@@ -388,10 +389,11 @@ export const ShiftsView: React.FC = () => {
           </button>
           <div className="px-2 text-sm font-semibold text-[#39333A] flex items-center gap-2 tabular-nums">
             <Calendar className="w-4 h-4 text-[#D98BA7]" />
-            <span>
-              {shiftRange.start.toLocaleDateString('pt-BR')} —{' '}
-              {new Date(shiftRange.end.getTime() - 1).toLocaleDateString('pt-BR')}
-            </span>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <span className="sr-only">Escolher data da agenda</span>
+              <input type="date" value={`${anchorDate.getFullYear()}-${String(anchorDate.getMonth() + 1).padStart(2, '0')}-${String(anchorDate.getDate()).padStart(2, '0')}`} onChange={(e) => { if (e.target.value) { const [year, month, day] = e.target.value.split('-').map(Number); setAnchorDate(new Date(year, month - 1, day)); } }} className="max-w-[145px] rounded-lg border border-[#EFE4E9] bg-white px-2 py-1.5 text-xs font-semibold text-[#39333A] focus:border-[#D98BA7] focus:outline-none" aria-label="Escolher data da agenda" />
+            </label>
+            <span className="hidden sm:inline text-xs font-normal text-[#89818A]">{viewMode === 'dia' ? 'Agenda diária' : `${shiftRange.start.toLocaleDateString('pt-BR')} — ${new Date(shiftRange.end.getTime() - 1).toLocaleDateString('pt-BR')}`}</span>
           </div>
           <button
             type="button"
@@ -462,10 +464,10 @@ export const ShiftsView: React.FC = () => {
                 const isToday = day.date.toDateString() === new Date().toDateString();
                 return (
                   <div key={day.date.toISOString()} className="min-h-[210px] p-2">
-                    <div className={`mb-2 rounded-lg px-2 py-2 text-center ${isToday ? 'bg-[#F9EAF0]' : 'bg-[#FBF8FA]'}`}>
+                    <button type="button" onClick={() => { setAnchorDate(day.date); setViewMode('dia'); }} className={`mb-2 w-full rounded-lg px-2 py-2 text-center transition-colors hover:ring-1 hover:ring-[#D98BA7] cursor-pointer ${isToday ? 'bg-[#F9EAF0]' : 'bg-[#FBF8FA]'}`} aria-label={`Ver agenda de ${day.date.toLocaleDateString('pt-BR')}`}>
                       <p className="text-[10px] uppercase text-[#89818A]">{day.date.toLocaleDateString('pt-BR', { weekday: 'short' })}</p>
                       <p className={`text-sm font-bold tabular-nums ${isToday ? 'text-[#A64D78]' : 'text-[#39333A]'}`}>{day.date.getDate()}</p>
-                    </div>
+                    </button>
                     <div className="space-y-2">
                       {day.items.length === 0 ? <p className="py-3 text-center text-[10px] text-[#B2AAB0]">Sem plantões</p> : day.items.map((shift) => (
                         <button key={shift.id} type="button" onClick={() => openEditShift(shift)} className="w-full rounded-lg border border-[#F0E5EA] bg-[#FFFCFD] p-2 text-left hover:border-[#D98BA7]">
@@ -638,9 +640,9 @@ export const ShiftsView: React.FC = () => {
       </section>
 
       {/* Create Shift Modal */}
-      {createOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#39333A]/40 p-4">
-          <div className="bg-white rounded-2xl border border-[#EFE4E9] w-full max-w-lg p-6">
+      {createOpen && createPortal((
+        <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-[#39333A]/45 p-4">
+          <div className="my-auto max-h-[90dvh] overflow-y-auto bg-white rounded-2xl border border-[#EFE4E9] w-full max-w-lg p-5 sm:p-6 shadow-2xl">
             <div className="flex items-center justify-between mb-5">
               <h2 className="font-display text-lg font-semibold text-[#39333A]">
                 Agendar plantão
@@ -768,10 +770,10 @@ export const ShiftsView: React.FC = () => {
             </form>
           </div>
         </div>
-      )}
+      ), document.body)}
 
       {/* Manage / Substitute / Absence Modal */}
-      {editingShift && (
+      {editingShift && createPortal((
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#39333A]/40 p-4">
           <div className="bg-white rounded-2xl border border-[#EFE4E9] w-full max-w-lg p-6">
             <div className="flex items-center justify-between mb-4">
@@ -877,7 +879,7 @@ export const ShiftsView: React.FC = () => {
             </form>
           </div>
         </div>
-      )}
+      ), document.body)}
     </div>
   );
 };
