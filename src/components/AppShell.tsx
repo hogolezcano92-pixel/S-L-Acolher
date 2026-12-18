@@ -24,6 +24,7 @@ interface AppShellProps {
   notifications: NotificationItem[];
   onMarkRead: (id: string) => void;
   onMarkAllRead: () => void;
+  onOpenNotification: (notification: NotificationItem) => void;
   onLogout: () => void;
   children: React.ReactNode;
 }
@@ -36,6 +37,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   notifications,
   onMarkRead,
   onMarkAllRead,
+  onOpenNotification,
   onLogout,
   children,
 }) => {
@@ -49,7 +51,7 @@ export const AppShell: React.FC<AppShellProps> = ({
     return () => window.clearTimeout(timer);
   }, [profile.role, showManagementIntro]);
 
-  const unreadCount = notifications.filter((n) => n.is_read === 0).length;
+  const unreadCount = notifications.filter((n) => !n.is_read).length;
   const activeNav = navItems.find((n) => n.id === activeTab);
 
   const roleLabel =
@@ -267,7 +269,9 @@ export const AppShell: React.FC<AppShellProps> = ({
                             key={n.id}
                             type="button"
                             onClick={() => {
-                              if (!n.is_read) onMarkRead(n.id);
+                              if (!n.is_read) void onMarkRead(n.id);
+                              onOpenNotification(n);
+                              setNotifOpen(false);
                             }}
                             className={`w-full text-left px-4 py-3 transition-colors cursor-pointer ${
                               n.is_read ? 'bg-white' : 'bg-[#FDF8FA]'
