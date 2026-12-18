@@ -246,7 +246,7 @@ export default function App() {
         <FamiliarPortal
           profile={profile}
           activeTab={activeTab}
-          onNavigate={setActiveTab}
+          onNavigate={handleNavigate}
         />
       )}
     </AppShell>
