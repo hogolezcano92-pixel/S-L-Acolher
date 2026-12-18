@@ -88,6 +88,8 @@ export const ProfissionalPortal: React.FC<ProfissionalPortalProps> = ({
   const [hndMeds, setHndMeds] = useState('');
 
   const [saving, setSaving] = useState(false);
+  const [absenceShiftId, setAbsenceShiftId] = useState('');
+  const [absenceReason, setAbsenceReason] = useState('');
 
   const isCuidador = profile.professionalCategory === 'cuidador';
 
@@ -281,6 +283,30 @@ export const ProfissionalPortal: React.FC<ProfissionalPortalProps> = ({
     }
   };
 
+  const handleAbsenceRequest = async (shiftId: string) => {
+    if (absenceReason.trim().length < 5) {
+      setError('Descreva brevemente o motivo da impossibilidade (mínimo de 5 caracteres).');
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await apiFetch('/api/shift-absence-requests', {
+        method: 'POST',
+        body: JSON.stringify({ shiftId, reason: absenceReason.trim() }),
+      });
+      setAbsenceShiftId('');
+      setAbsenceReason('');
+      setNotice('Solicitação enviada à Gestão. O plantão permanece na sua escala até a análise.');
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível enviar a solicitação.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   if (loading && shifts.length === 0) {
     return <div className="py-12 text-sm text-[#89818A]">Carregando área do profissional...</div>;
   }
@@ -414,10 +440,16 @@ export const ProfissionalPortal: React.FC<ProfissionalPortalProps> = ({
                       {s.shift_type}
                     </div>
                   </div>
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-3">
                     <span className="text-xs font-medium text-[#39333A]">
                       {shiftStatusLabel(s.status)}
                     </span>
+                    {s.absence_request?.status === 'pendente' && (
+                      <span className="text-xs font-semibold text-[#8A642B]">Ausência aguardando análise</span>
+                    )}
+                    {s.absence_request?.status === 'recusada' && (
+                      <span className="text-xs font-medium text-[#8C2D41]">Solicitação anterior não aprovada</span>
+                    )}
                     <button
                       type="button"
                       onClick={() => onNavigate('checkin')}
@@ -426,7 +458,31 @@ export const ProfissionalPortal: React.FC<ProfissionalPortalProps> = ({
                       Check-in/out <ArrowRight className="w-3.5 h-3.5" />
                     </button>
                   </div>
-                </div>
+                  {isCuidador && s.status === 'agendado' && s.absence_request?.status !== 'pendente' && (
+                    <div className="w-full">
+                      {absenceShiftId === s.id ? (
+                        <div className="mt-2 rounded-xl border border-[#EFE4E9] bg-[#FFFCFD] p-3 space-y-2">
+                          <label className="block text-xs font-semibold text-[#39333A]">Motivo da impossibilidade de comparecer</label>
+                          <textarea
+                            rows={2}
+                            maxLength={1000}
+                            value={absenceReason}
+                            onChange={(e) => setAbsenceReason(e.target.value)}
+                            placeholder="Conte à Gestão por que não poderá cumprir este plantão..."
+                            className="w-full rounded-lg border border-[#EFE4E9] px-3 py-2 text-sm"
+                          />
+                          <div className="flex justify-end gap-2">
+                            <button type="button" onClick={() => { setAbsenceShiftId(''); setAbsenceReason(''); }} className="rounded-lg border border-[#EFE4E9] px-3 py-2 text-xs">Cancelar</button>
+                            <button type="button" disabled={saving || absenceReason.trim().length < 5} onClick={() => handleAbsenceRequest(s.id)} className="rounded-lg bg-[#D98BA7] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{saving ? 'Enviando...' : 'Enviar solicitação'}</button>
+                          </div>
+                        </div>
+                      ) : (
+                        <button type="button" onClick={() => { setAbsenceShiftId(s.id); setAbsenceReason(''); }} className="mt-1 text-xs font-semibold text-[#8F4568] underline underline-offset-2">
+                          Informar que não poderei comparecer
+                        </button>
+                      )}
+                    </div>
+                  )}
               ))
             )}
           </div>
