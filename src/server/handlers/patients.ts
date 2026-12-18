@@ -65,7 +65,7 @@ export default async function handler(
     if (request.method === "GET") {
       if (profile.role === "gestao") {
         const patients = await adminRest<Patient[]>(
-          "patients?select=*&order=status.asc,full_name.asc",
+          "patients?select=*&deleted_at=is.null&order=status.asc,full_name.asc",
         );
         response.status(200).json({ patients: await Promise.all(patients.map(async (patient) => ({ ...patient, photo_url: patient.photo_path ? await createPhotoSignedUrl(String(patient.photo_path)) : null }))) });
         return;
@@ -88,7 +88,7 @@ export default async function handler(
         const ids = [...new Set([...assignments, ...shifts].map((row) => row.patient_id))];
         const patients = ids.length
           ? await adminRest<Patient[]>(
-              `patients?select=id,full_name,birth_date,cpf_masked,phone,address,city_state,emergency_contact,emergency_phone,clinical_notes,care_plan,sex,blood_type,allergies,diagnoses,comorbidities,surgeries,hospitalizations,medications,mobility,functional_dependency,fall_risk,diet,swallowing,skin_wounds,assistive_devices,physician_name,physician_phone,special_care,care_goals,status,is_demo,photo_path,created_at,updated_at&id=${inFilter(ids)}&order=full_name.asc`,
+              `patients?select=id,full_name,birth_date,cpf_masked,phone,address,city_state,emergency_contact,emergency_phone,clinical_notes,care_plan,sex,blood_type,allergies,diagnoses,comorbidities,surgeries,hospitalizations,medications,mobility,functional_dependency,fall_risk,diet,swallowing,skin_wounds,assistive_devices,physician_name,physician_phone,special_care,care_goals,status,is_demo,photo_path,created_at,updated_at&id=${inFilter(ids)}&deleted_at=is.null&order=full_name.asc`,
             )
           : [];
         response.status(200).json({ patients: await Promise.all(patients.map(async (patient) => ({ ...patient, photo_url: patient.photo_path ? await createPhotoSignedUrl(String(patient.photo_path)) : null }))) });
@@ -101,7 +101,7 @@ export default async function handler(
       const ids = links.map((link) => link.patient_id);
       const patients = ids.length
         ? await adminRest<Patient[]>(
-            `patients?select=id,full_name,birth_date,phone,city_state,status,is_demo,photo_path&id=${inFilter(ids)}&order=full_name.asc`,
+            `patients?select=id,full_name,birth_date,phone,city_state,status,is_demo,photo_path&id=${inFilter(ids)}&deleted_at=is.null&order=full_name.asc`,
           )
         : [];
       const linkMap = new Map(links.map((link) => [link.patient_id, link]));
@@ -112,6 +112,49 @@ export default async function handler(
           ...linkMap.get(patient.id),
         }))),
       });
+      return;
+    }
+
+    if (request.method === "DELETE") {
+      if (profile.role !== "gestao") {
+        response.status(403).json({ error: "Apenas a Gestão pode remover pacientes." });
+        return;
+      }
+      const rawId = request.query?.id;
+      const id = Array.isArray(rawId) ? rawId[0] : rawId;
+      if (!id) {
+        response.status(400).json({ error: "Identificador do paciente ausente." });
+        return;
+      }
+      const existing = await adminRest<Patient[]>(
+        "patients?select=id,full_name,deleted_at&id=eq." + encodeURIComponent(id) + "&deleted_at=is.null&limit=1",
+      );
+      if (!existing[0]) {
+        response.status(404).json({ error: "Paciente não encontrado ou já removido." });
+        return;
+      }
+      const now = new Date().toISOString();
+      await adminRest("patients?id=eq." + encodeURIComponent(id) + "&deleted_at=is.null", {
+        method: "PATCH",
+        headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({ status: "inativo", deleted_at: now, updated_at: now }),
+      });
+      await adminRest("professional_patient_assignments?patient_id=eq." + encodeURIComponent(id) + "&active=eq.true", {
+        method: "PATCH",
+        headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({ active: false, updated_at: now }),
+      });
+      await adminRest("patient_family_links?patient_id=eq." + encodeURIComponent(id), {
+        method: "PATCH",
+        headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({
+          can_view_schedule: false, can_view_attendance: false, can_view_care_records: false,
+          can_view_vital_signs: false, can_view_incidents: false, can_view_documents: false,
+          updated_at: now,
+        }),
+      });
+      await writeAudit(profile, "PATIENT_REMOVED", id, existing[0].full_name + " — cadastro removido; prontuário e histórico preservados.");
+      response.status(200).json({ message: "Paciente removido das listas ativas. O prontuário e os históricos foram preservados." });
       return;
     }
 
