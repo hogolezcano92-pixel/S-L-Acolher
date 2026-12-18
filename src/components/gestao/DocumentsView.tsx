@@ -137,15 +137,24 @@ export const DocumentsView: React.FC = () => {
       .some((value) => (value || '').toLocaleLowerCase('pt-BR').includes(query));
   });
 
+  const isGeneratedReport = (doc: DocumentItem) => doc.category === 'documento_paciente' && /^Relatório de atendimentos/i.test(doc.title);
+  const documentGroups = [
+    { key: 'relatorios', title: 'Relatórios clínicos gerados pela Gestão', items: filteredDocuments.filter(isGeneratedReport) },
+    { key: 'pacientes', title: 'Documentos dos pacientes', items: filteredDocuments.filter((doc) => doc.category === 'documento_paciente' && !isGeneratedReport(doc)) },
+    { key: 'profissionais', title: 'Documentos dos profissionais', items: filteredDocuments.filter((doc) => doc.category === 'documento_profissional') },
+    { key: 'fotos', title: 'Fotos de atendimento', items: filteredDocuments.filter((doc) => doc.category === 'foto_atendimento') },
+    { key: 'comunicados', title: 'Comunicados oficiais', items: filteredDocuments.filter((doc) => doc.category === 'comunicado') },
+  ];
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold text-[#39333A]">
-            Documentos e Comunicados
+            Prontuário Clínico
           </h1>
           <p className="text-sm text-[#89818A] mt-1">
-            Armazenamento protegido de anexos de pacientes, documentos profissionais, fotos autorizadas e comunicados oficiais.
+            Acervo clínico organizado por tipo, com relatórios gerados pela Gestão, documentos de pacientes e profissionais, fotos autorizadas e comunicados.
           </p>
         </div>
         <button
@@ -242,79 +251,48 @@ export const DocumentsView: React.FC = () => {
         </div>
       </section>
 
-      <div className="bg-white rounded-2xl border border-[#EFE4E9] divide-y divide-[#EFE4E9]">
+      <div className="space-y-4">
         {loading ? (
-          <div className="p-8 text-sm text-[#89818A]">Carregando acervo...</div>
+          <div className="rounded-2xl border border-[#EFE4E9] bg-white p-8 text-sm text-[#89818A]">Carregando prontuário clínico...</div>
         ) : filteredDocuments.length === 0 ? (
-          <div className="p-10 text-center text-sm text-[#89818A]">
+          <div className="rounded-2xl border border-[#EFE4E9] bg-white p-10 text-center text-sm text-[#89818A]">
             Nenhum documento corresponde aos filtros selecionados.
           </div>
-        ) : (
-          filteredDocuments.map((doc) => (
-            <div key={doc.id} className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="space-y-1 flex-1 min-w-0">
-                <div className="flex items-center gap-2 text-xs text-[#89818A]">
-                  {doc.category === 'comunicado' ? (
-                    <Megaphone className="w-3.5 h-3.5 text-[#D98BA7]" />
-                  ) : (
-                    <FileText className="w-3.5 h-3.5 text-[#D98BA7]" />
-                  )}
-                  <span className="font-medium text-[#39333A]">
-                    {doc.category === 'comunicado'
-                      ? 'Comunicado oficial'
-                      : doc.category === 'foto_atendimento'
-                        ? 'Foto do atendimento'
-                        : doc.category === 'documento_profissional'
-                          ? 'Documento do profissional'
-                          : 'Documento do paciente'}
-                  </span>
-                  {doc.patient_name && <span>· Paciente: {doc.patient_name}</span>}
-                  {doc.professional_name && <span>· Prof.: {doc.professional_name}</span>}
-                </div>
-                <div className="text-sm font-semibold text-[#39333A]">{doc.title}</div>
-                {doc.description && (
-                  <p className="text-xs text-[#89818A] leading-relaxed">{doc.description}</p>
-                )}
-                <div className="text-[11px] text-[#89818A] tabular-nums">
-                  Enviado por {doc.uploaded_by_name} em {formatDateTimeBr(doc.created_at)}
-                  {doc.file_name ? ` · ${doc.file_name}` : ''}
-                </div>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                {doc.file_name && (
-                  <button
-                    type="button"
-                    onClick={() => openFile(doc)}
-                    className="rounded-xl border border-[#EFE4E9] bg-white hover:bg-[#FDF8FA] px-3 py-1.5 text-xs font-medium text-[#39333A] cursor-pointer"
-                  >
-                    Visualizar
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => handleToggleRelease(doc)}
-                  className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium cursor-pointer ${
-                    doc.released_to_family
-                      ? 'bg-[#DCEFE5] text-[#1F5B3F]'
-                      : 'border border-[#EFE4E9] bg-white text-[#89818A]'
-                  }`}
-                >
-                  {doc.released_to_family ? (
-                    <>
-                      <Eye className="w-3.5 h-3.5" />
-                      Liberado à família
-                    </>
-                  ) : (
-                    <>
-                      <EyeOff className="w-3.5 h-3.5" />
-                      Interno
-                    </>
-                  )}
-                </button>
-              </div>
+        ) : documentGroups.filter((group) => group.items.length > 0).map((group) => (
+          <section key={group.key} className="overflow-hidden rounded-2xl border border-[#EFE4E9] bg-white">
+            <div className="flex items-center justify-between gap-3 border-b border-[#EFE4E9] bg-[#FDF8FA] px-5 py-3.5">
+              <h3 className="text-sm font-semibold text-[#39333A]">{group.title}</h3>
+              <span className="rounded-full bg-white px-2.5 py-1 text-[11px] text-[#89818A]">{group.items.length} arquivo(s)</span>
             </div>
-          ))
-        )}
+            <div className="divide-y divide-[#EFE4E9]">
+              {group.items.map((doc) => (
+                <div key={doc.id} className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="space-y-1 flex-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#89818A]">
+                      {doc.category === 'comunicado' ? <Megaphone className="w-3.5 h-3.5 text-[#D98BA7]" /> : <FileText className="w-3.5 h-3.5 text-[#D98BA7]" />}
+                      <span className="font-medium text-[#39333A]">
+                        {isGeneratedReport(doc) ? 'Relatório clínico da Gestão' : doc.category === 'comunicado' ? 'Comunicado oficial' : doc.category === 'foto_atendimento' ? 'Foto do atendimento' : doc.category === 'documento_profissional' ? 'Documento do profissional' : 'Documento do paciente'}
+                      </span>
+                      {doc.patient_name && <span>· Paciente: {doc.patient_name}</span>}
+                      {doc.professional_name && <span>· Prof.: {doc.professional_name}</span>}
+                    </div>
+                    <div className="text-sm font-semibold text-[#39333A]">{doc.title}</div>
+                    {doc.description && <p className="text-xs text-[#89818A] leading-relaxed">{doc.description}</p>}
+                    <div className="text-[11px] text-[#89818A] tabular-nums">
+                      Registrado por {doc.uploaded_by_name} em {formatDateTimeBr(doc.created_at)}{doc.file_name ? ` · ${doc.file_name}` : ''}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {doc.file_name && <button type="button" onClick={() => openFile(doc)} className="rounded-xl border border-[#EFE4E9] bg-white hover:bg-[#FDF8FA] px-3 py-1.5 text-xs font-medium text-[#39333A] cursor-pointer">Visualizar</button>}
+                    <button type="button" onClick={() => handleToggleRelease(doc)} className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium cursor-pointer ${doc.released_to_family ? 'bg-[#DCEFE5] text-[#1F5B3F]' : 'border border-[#EFE4E9] bg-white text-[#89818A]'}`}>
+                      {doc.released_to_family ? <><Eye className="w-3.5 h-3.5" />Liberado à família</> : <><EyeOff className="w-3.5 h-3.5" />Interno</>}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        ))}
       </div>
 
       {/* Upload / Announcement Modal */}
