@@ -88,7 +88,7 @@ export default async function handler(
         const ids = [...new Set([...assignments, ...shifts].map((row) => row.patient_id))];
         const patients = ids.length
           ? await adminRest<Patient[]>(
-              `patients?select=id,full_name,birth_date,cpf_masked,phone,address,city_state,emergency_contact,emergency_phone,clinical_notes,care_plan,status,is_demo,photo_path,created_at,updated_at&id=${inFilter(ids)}&order=full_name.asc`,
+              `patients?select=id,full_name,birth_date,cpf_masked,phone,address,city_state,emergency_contact,emergency_phone,clinical_notes,care_plan,sex,blood_type,allergies,diagnoses,comorbidities,surgeries,hospitalizations,medications,mobility,functional_dependency,fall_risk,diet,swallowing,skin_wounds,assistive_devices,physician_name,physician_phone,special_care,care_goals,status,is_demo,photo_path,created_at,updated_at&id=${inFilter(ids)}&order=full_name.asc`,
             )
           : [];
         response.status(200).json({ patients: await Promise.all(patients.map(async (patient) => ({ ...patient, photo_url: patient.photo_path ? await createPhotoSignedUrl(String(patient.photo_path)) : null }))) });
@@ -145,6 +145,25 @@ export default async function handler(
           clinical_notes: clean(body.clinicalNotes),
           care_plan: clean(body.carePlan),
           internal_management_notes: clean(body.internalManagementNotes),
+          sex: clean(body.sex),
+          blood_type: clean(body.bloodType),
+          allergies: clean(body.allergies),
+          diagnoses: clean(body.diagnoses),
+          comorbidities: clean(body.comorbidities),
+          surgeries: clean(body.surgeries),
+          hospitalizations: clean(body.hospitalizations),
+          medications: clean(body.medications),
+          mobility: clean(body.mobility),
+          functional_dependency: clean(body.functionalDependency),
+          fall_risk: clean(body.fallRisk),
+          diet: clean(body.diet),
+          swallowing: clean(body.swallowing),
+          skin_wounds: clean(body.skinWounds),
+          assistive_devices: clean(body.assistiveDevices),
+          physician_name: clean(body.physicianName),
+          physician_phone: clean(body.physicianPhone),
+          special_care: clean(body.specialCare),
+          care_goals: clean(body.careGoals),
           status: "ativo",
           is_demo: false,
           created_at: now,
