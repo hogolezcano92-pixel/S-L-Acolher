@@ -182,6 +182,23 @@ export const ShiftsView: React.FC = () => {
     }
   };
 
+  const handleReviewAbsence = async (shift: Shift, status: 'aprovada' | 'recusada') => {
+    if (!shift.absence_request?.id) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await apiFetch(`/api/shift-absence-requests/${shift.absence_request.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      });
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível analisar a solicitação.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const shiftRange = useMemo(() => {
     const start = new Date(anchorDate);
     start.setHours(0, 0, 0, 0);
@@ -663,6 +680,19 @@ export const ShiftsView: React.FC = () => {
                           </button>
                         </div>
                       </div>
+                      {s.absence_request?.status === 'pendente' && (
+                        <div className="mt-3 rounded-xl border border-[#EAD9E1] bg-[#FFF8FA] p-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-xs font-semibold text-[#8F4568]">Solicitação de ausência do profissional</p>
+                            <span className="text-[10px] font-semibold rounded-full bg-[#F8F0E3] px-2 py-1 text-[#8A642B]">Aguardando análise</span>
+                          </div>
+                          <p className="mt-1 text-xs text-[#5A4650]">{s.absence_request.reason}</p>
+                          <div className="mt-3 flex flex-wrap justify-end gap-2">
+                            <button type="button" disabled={saving} onClick={() => handleReviewAbsence(s, 'recusada')} className="rounded-lg border border-[#EAD9E1] bg-white px-3 py-2 text-xs font-semibold text-[#8C2D41] disabled:opacity-50">Recusar</button>
+                            <button type="button" disabled={saving} onClick={() => handleReviewAbsence(s, 'aprovada')} className="rounded-lg bg-[#D98BA7] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">Aprovar e liberar plantão</button>
+                          </div>
+                        </div>
+                      )}
                     </article>
                   ))}
                 </div>
