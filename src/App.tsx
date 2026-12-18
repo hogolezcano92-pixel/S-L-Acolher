@@ -112,26 +112,42 @@ export default function App() {
 
   const handleOpenNotification = (notification: NotificationItem) => {
     const event = notification.event_type.toLowerCase();
-    const destination =
-      event.includes('ausencia') || event.includes('plantao') || event.includes('plantão') || event.includes('shift')
-        ? profile?.role === 'profissional' ? 'schedule' : 'shifts'
-        : event.includes('check') || event.includes('attendance') || event.includes('atraso') || event.includes('falta')
-          ? profile?.role === 'profissional' ? 'checkin' : 'attendance'
-          : event.includes('incidente') || event.includes('incident') || event.includes('ocorrencia')
-            ? 'incidents'
-            : event.includes('prontuario') || event.includes('registro') || event.includes('evolucao') || event.includes('care_record')
-              ? profile?.role === 'profissional' ? 'diary' : 'records'
-              : event.includes('document')
-                ? 'documents'
-                : event.includes('paciente') || event.includes('patient')
-                  ? 'patients'
-                  : event.includes('profissional') || event.includes('professional')
-                    ? 'professionals'
-                    : event.includes('famil') || event.includes('family')
-                      ? 'family'
-                      : event.includes('comunicado') || event.includes('announcement')
-                        ? 'announcements'
-                        : profile?.role === 'familiar' ? 'home' : 'dashboard';
+    const isShift = event.includes('ausencia') || event.includes('plantao') || event.includes('plantão') || event.includes('shift');
+    const isAttendance = event.includes('check') || event.includes('attendance') || event.includes('atraso') || event.includes('falta');
+    const isIncident = event.includes('incidente') || event.includes('incident') || event.includes('ocorrencia');
+    const isRecord = event.includes('prontuario') || event.includes('registro') || event.includes('evolucao') || event.includes('care_record');
+    const isDocument = event.includes('document');
+    const isAnnouncement = event.includes('comunicado') || event.includes('announcement');
+    const isPatient = event.includes('paciente') || event.includes('patient');
+    const isProfessional = event.includes('profissional') || event.includes('professional');
+    let destination = 'dashboard';
+
+    if (profile?.role === 'familiar') {
+      destination = isShift || isAttendance ? 'shifts'
+        : isIncident ? 'incidents'
+        : isRecord ? 'records'
+        : isDocument ? 'documents'
+        : isAnnouncement ? 'announcements'
+        : 'home';
+    } else if (profile?.role === 'profissional') {
+      destination = isShift ? 'schedule'
+        : isAttendance ? 'checkin'
+        : isIncident ? 'incidents'
+        : isRecord ? 'diary'
+        : isPatient ? 'patients'
+        : isDocument || isProfessional ? 'history'
+        : 'dashboard';
+    } else {
+      destination = isShift ? 'shifts'
+        : isAttendance ? 'attendance'
+        : isIncident ? 'incidents'
+        : isRecord ? 'records'
+        : isDocument ? 'documents'
+        : isPatient ? 'patients'
+        : isProfessional ? 'professionals'
+        : isAnnouncement ? 'documents'
+        : 'dashboard';
+    }
     setActiveTab(destination);
   };
 
