@@ -190,7 +190,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       ]);
       const horizon = now.getTime() + 24 * 60 * 60 * 1000;
       const uncoveredCount = shiftsForSummary.filter(s => !s.is_demo && !s.professional_id && !s.replacement_professional_id && new Date(s.start_at).getTime() >= now.getTime() && new Date(s.start_at).getTime() <= horizon).length;
-      const pendingConfirmationCount = shiftsForSummary.filter(s => !s.is_demo && s.status === "agendado" && new Date(s.start_at).getTime() >= now.getTime() && new Date(s.start_at).getTime() <= horizon && !s.professional_confirmed_at).length;
+      const pendingConfirmationCount = shiftsForSummary.filter(s => !s.is_demo && s.status === "agendado" && Boolean(s.professional_id || s.replacement_professional_id) && new Date(s.start_at).getTime() >= now.getTime() && new Date(s.start_at).getTime() <= horizon && !s.professional_confirmed_at).length;
       const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
       const expiringDocs = docsForSummary.filter(d => {
         const days = Math.ceil((new Date(`${d.expiration_date}T00:00:00`).getTime() - today.getTime()) / 86400000);
