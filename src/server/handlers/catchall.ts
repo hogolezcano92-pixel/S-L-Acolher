@@ -377,7 +377,8 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         id, shift_id: shiftId, professional_id: profile.professionalId, requested_by_profile_id: profile.id, reason, status: "pendente", created_at: now, updated_at: now,
       }) });
       const patient = (await rows("patients", `&id=eq.${enc(shift.patient_id)}&limit=1`))[0];
-      await notify(null, "gestao", shift.patient_id, "solicitacao_ausencia_plantao", "Solicitação de ausência em plantão",
+      const managers = await rows("profiles", "&role=eq.gestao&status=eq.ativo");
+      for (const manager of managers) await notify(manager.id, null, shift.patient_id, "solicitacao_ausencia_plantao", "Solicitação de ausência em plantão",
         `${profile.fullName} informou que não poderá comparecer ao plantão de ${patient?.full_name ?? "paciente"} em ${new Date(shift.start_at).toLocaleString("pt-BR")}.`);
       await audit(profile, "SHIFT_ABSENCE_REQUESTED", "shift_absence_requests", id, `Plantão ${shiftId} · ${reason}`);
       return res.status(201).json({ request: { id, shift_id: shiftId, status: "pendente", reason } });
