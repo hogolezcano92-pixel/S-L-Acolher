@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   Edit3,
   FileText,
+  Trash2,
   Plus,
   Search,
   UserPlus,
@@ -222,6 +223,19 @@ export const PatientsView: React.FC = () => {
     }
   };
 
+  const handleRemovePatient = async (patient: Patient) => {
+    const confirmed = window.confirm(`Remover o cadastro de ${patient.full_name}? O paciente sairá das listas ativas, mas prontuário, evoluções, sinais vitais, documentos e demais históricos serão preservados.`);
+    if (!confirmed) return;
+    setError(null);
+    try {
+      await apiFetch(`/api/patients?id=${encodeURIComponent(patient.id)}`, { method: 'DELETE' });
+      if (selectedPatient?.id === patient.id) setSelectedPatient(null);
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível remover o paciente.');
+    }
+  };
+
   const handleUnlinkProfessional = async (professionalId: string) => {
     if (!selectedPatient) return;
     try {
@@ -417,6 +431,15 @@ export const PatientsView: React.FC = () => {
                         className="p-2 rounded-xl border border-[#EFE4E9] bg-white hover:bg-[#FDF8FA] text-[#89818A] hover:text-[#39333A] cursor-pointer"
                       >
                         <Edit3 className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleRemovePatient(p)}
+                        aria-label={`Remover cadastro de ${p.full_name}`}
+                        title="Remover cadastro e preservar histórico"
+                        className="p-2 rounded-xl border border-[#F0D7DE] bg-white hover:bg-[#FFF7F8] text-[#8C2D41] cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
                   </div>
