@@ -144,14 +144,10 @@ export default async function handler(
         headers: { Prefer: "return=minimal" },
         body: JSON.stringify({ active: false, updated_at: now }),
       });
+      // Remove only active family-to-patient access links. Clinical records and their patient_id remain untouched.
       await adminRest("patient_family_links?patient_id=eq." + encodeURIComponent(id), {
-        method: "PATCH",
+        method: "DELETE",
         headers: { Prefer: "return=minimal" },
-        body: JSON.stringify({
-          can_view_schedule: false, can_view_attendance: false, can_view_care_records: false,
-          can_view_vital_signs: false, can_view_incidents: false, can_view_documents: false,
-          updated_at: now,
-        }),
       });
       await writeAudit(profile, "PATIENT_REMOVED", id, existing[0].full_name + " — cadastro removido; prontuário e histórico preservados.");
       response.status(200).json({ message: "Paciente removido das listas ativas. O prontuário e os históricos foram preservados." });
