@@ -109,22 +109,16 @@ export const FamilyView: React.FC = () => {
   };
   const handleTogglePermission = async (
     link: PatientFamilyLink,
-    field:
-      | 'can_view_schedule'
-      | 'can_view_attendance'
-      | 'can_view_care_records'
-      | 'can_view_vital_signs'
-      | 'can_view_incidents'
-      | 'can_view_documents',
+    field: 'can_view_documents',
   ) => {
     const updated = {
       familyMemberId: link.family_member_id,
       patientId: link.patient_id,
-      canViewSchedule: field === 'can_view_schedule' ? !link.can_view_schedule : Boolean(link.can_view_schedule),
-      canViewAttendance: field === 'can_view_attendance' ? !link.can_view_attendance : Boolean(link.can_view_attendance),
-      canViewCareRecords: field === 'can_view_care_records' ? !link.can_view_care_records : Boolean(link.can_view_care_records),
-      canViewVitalSigns: field === 'can_view_vital_signs' ? !link.can_view_vital_signs : Boolean(link.can_view_vital_signs),
-      canViewIncidents: field === 'can_view_incidents' ? !link.can_view_incidents : Boolean(link.can_view_incidents),
+      canViewSchedule: true,
+      canViewAttendance: true,
+      canViewCareRecords: true,
+      canViewVitalSigns: true,
+      canViewIncidents: true,
       canViewDocuments: field === 'can_view_documents' ? !link.can_view_documents : Boolean(link.can_view_documents),
     };
     try {
@@ -164,21 +158,10 @@ export const FamilyView: React.FC = () => {
   };
 
   const permLabels: Array<{
-    key:
-      | 'can_view_schedule'
-      | 'can_view_attendance'
-      | 'can_view_care_records'
-      | 'can_view_vital_signs'
-      | 'can_view_incidents'
-      | 'can_view_documents';
+    key: 'can_view_documents';
     label: string;
   }> = [
-    { key: 'can_view_schedule', label: 'Escalas' },
-    { key: 'can_view_attendance', label: 'Check-in/out' },
-    { key: 'can_view_care_records', label: 'Registros' },
-    { key: 'can_view_vital_signs', label: 'Sinais vitais' },
-    { key: 'can_view_incidents', label: 'Ocorrências' },
-    { key: 'can_view_documents', label: 'Documentos' },
+    { key: 'can_view_documents', label: 'Documentos e fotos' },
   ];
 
   const filteredFamilyMembers = familyMembers.filter((fm) => {
@@ -201,7 +184,7 @@ export const FamilyView: React.FC = () => {
         <div>
           <h1 className="font-display text-2xl font-bold text-[#39333A]">Familiares</h1>
           <p className="text-sm text-[#89818A] mt-1">
-            Crie acessos individuais, vincule aos pacientes e defina exatamente o que cada familiar pode visualizar.
+            Crie acessos individuais e vincule aos pacientes. Escalas, presença e registros concluídos são liberados automaticamente; documentos e fotos dependem de autorização da gestão.
           </p>
         </div>
         <button
@@ -323,7 +306,7 @@ export const FamilyView: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Patient links + permission checkboxes */}
+                {/* Patient links + document authorization */}
                 {isExpanded && (fmLinks.length === 0 ? (
                   <div className="text-xs text-[#89818A] border-t border-[#EFE4E9] pt-3">
                     Nenhum paciente vinculado a este familiar.
