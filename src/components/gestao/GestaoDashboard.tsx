@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowRight,
   CalendarClock,
+  CheckCircle2,
   Clock,
   RefreshCw,
   Stethoscope,
@@ -145,6 +146,7 @@ export const GestaoDashboard: React.FC<GestaoDashboardProps> = ({ onNavigate }) 
     { label: 'Check-outs pendentes', count: data.kpis.pendingCheckOuts, detail: 'Verifique atendimentos sem encerramento.', tab: 'attendance' },
     { label: 'Ocorrências abertas', count: data.kpis.openIncidents, detail: 'Precisam de avaliação ou tratativa.', tab: 'incidents' },
   ].filter((item) => item.count > 0);
+  const pendingCount = pendingItems.reduce((total, item) => total + item.count, 0);
 
   return (
     <div className="space-y-7">
@@ -213,10 +215,17 @@ export const GestaoDashboard: React.FC<GestaoDashboardProps> = ({ onNavigate }) 
             <h2 className="font-display text-base font-semibold text-[#39333A]">Pendências que exigem atenção</h2>
             <p className="text-xs text-[#89818A] mt-0.5">Acesso rápido aos pontos que precisam de acompanhamento.</p>
           </div>
-          <span className="rounded-full bg-[#F8E1E5] px-2.5 py-1 text-xs font-semibold text-[#8C2D41]">{pendingItems.reduce((total, item) => total + item.count, 0)} pendência(s)</span>
+          {pendingCount > 0 ? (
+            <span className="shrink-0 whitespace-nowrap rounded-full bg-[#F8E1E5] px-2.5 py-1 text-xs font-semibold text-[#8C2D41]">{pendingCount} {pendingCount === 1 ? 'pendência' : 'pendências'}</span>
+          ) : (
+            <span className="shrink-0 whitespace-nowrap rounded-full bg-[#DCEFE5] px-2.5 py-1 text-xs font-semibold text-[#1F5B3F]">Tudo em dia</span>
+          )}
         </div>
         {pendingItems.length === 0 ? (
-          <p className="px-5 py-6 text-sm text-[#1F5B3F]">Nenhuma pendência operacional identificada pelos indicadores atuais.</p>
+          <div className="flex min-h-[104px] flex-col items-center justify-center gap-2 px-5 py-6 text-center sm:flex-row sm:gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#DCEFE5] text-[#1F5B3F]"><CheckCircle2 className="h-5 w-5" /></span>
+            <div><p className="text-sm font-semibold text-[#1F5B3F]">Tudo em dia</p><p className="mt-0.5 text-xs text-[#89818A]">Nenhuma pendência operacional identificada pelos indicadores atuais.</p></div>
+          </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#EFE4E9]">
             {pendingItems.map((item) => (
