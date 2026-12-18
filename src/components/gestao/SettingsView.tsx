@@ -311,17 +311,15 @@ export const SettingsView: React.FC = () => {
 
       {/* Audit Trail */}
       <div className="bg-white rounded-2xl border border-[#EFE4E9] overflow-hidden">
-        <div className="px-6 py-4 border-b border-[#EFE4E9] flex items-center gap-2">
+        <div className="px-6 py-5 border-b border-[#EFE4E9] flex items-center gap-3">
           <ShieldCheck className="w-4 h-4 text-[#D98BA7]" />
-          <h2 className="font-display text-base font-semibold text-[#39333A]">
-            Trilha de Auditoria
-          </h2>
+          <div className="min-w-0"><h2 className="font-display text-lg font-semibold text-[#39333A]">Trilha de Auditoria</h2><p className="text-sm text-[#89818A] mt-1">Histórico das ações realizadas no sistema, com identificação do usuário, horário e detalhes.</p></div><span className="ml-auto shrink-0 rounded-full bg-[#FDF3F7] px-3 py-1.5 text-sm font-semibold text-[#9B5570]">{auditLogs.length} registros</span>
         </div>
-        <div className="overflow-x-auto max-h-[380px]">
-          <table className="w-full text-left border-collapse text-xs">
+        <div className="overflow-auto max-h-[620px]">
+          <table className="w-full min-w-[1100px] text-left border-collapse text-sm">
             <thead>
-              <tr className="border-b border-[#EFE4E9] text-[#89818A]">
-                <th className="py-2.5 px-4">Data / Hora</th>
+              <tr className="sticky top-0 z-10 border-b border-[#EFE4E9] bg-[#FDF8FA] text-[#6F6570]">
+                <th className="py-4 px-5 whitespace-nowrap font-semibold">Data / Hora</th>
                 <th className="py-2.5 px-4">Usuário</th>
                 <th className="py-2.5 px-4">Ação</th>
                 <th className="py-2.5 px-4">Entidade</th>
@@ -331,15 +329,15 @@ export const SettingsView: React.FC = () => {
             <tbody className="divide-y divide-[#EFE4E9]">
               {auditLogs.map((log) => (
                 <tr key={log.id}>
-                  <td className="py-2.5 px-4 tabular-nums text-[#89818A]">
+                  <td className="py-4 px-5 whitespace-nowrap tabular-nums text-[#756B76]">
                     {formatDateTimeBr(log.created_at)}
                   </td>
-                  <td className="py-2.5 px-4 font-medium text-[#39333A]">
+                  <td className="py-4 px-5 min-w-[190px] font-semibold text-[#39333A]">
                     {log.actor_name} ({log.actor_role})
                   </td>
-                  <td className="py-2.5 px-4 font-mono-tabular">{log.action}</td>
-                  <td className="py-2.5 px-4 text-[#89818A]">{log.entity_type}</td>
-                  <td className="py-2.5 px-4 text-[#89818A]">{log.details || '—'}</td>
+                  <td className="py-4 px-5 whitespace-nowrap font-mono-tabular text-[#514751]">{log.action}</td>
+                  <td className="py-4 px-5 whitespace-nowrap text-[#756B76]">{log.entity_type}</td>
+                  <td className="py-4 px-5 min-w-[320px] max-w-[520px] whitespace-normal break-words leading-6 text-[#756B76]">{log.details || '—'}</td>
                 </tr>
               ))}
             </tbody>
