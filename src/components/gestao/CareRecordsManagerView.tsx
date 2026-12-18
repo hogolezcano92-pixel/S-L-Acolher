@@ -140,7 +140,7 @@ export const CareRecordsManagerView: React.FC = () => {
                       <button type="button" onClick={() => toggleRecordRelease(rec)} className={`flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium shrink-0 cursor-pointer ${rec.released_to_family ? 'bg-[#DCEFE5] text-[#1F5B3F]' : 'border border-[#EFE4E9] bg-white text-[#89818A]'}`}>{rec.released_to_family ? <><Eye className="w-3.5 h-3.5"/>Liberado à família</> : <><EyeOff className="w-3.5 h-3.5"/>Restrito à equipe</>}</button>
                     </article>
                   ))}
-                </div>
+                </div>}
               </section>
             ))}
         </div>
@@ -160,7 +160,7 @@ export const CareRecordsManagerView: React.FC = () => {
                       {v.notes && <p className="text-sm text-[#6F6670]">{v.notes}</p>}
                     </article>
                   ))}
-                </div>
+                </div>}
               </section>
             ))}
         </div>
