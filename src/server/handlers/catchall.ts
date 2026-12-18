@@ -317,7 +317,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       await audit(profile, status === "ativo" ? "FAMILY_REACTIVATED" : "FAMILY_SUSPENDED", "family_members", id, current[0].full_name);
       return res.status(200).json({ status });
     }
-    const familyRemoval = route.match(/^\\/family-members\\/([^/]+)$/);
+    const familyRemoval = route.match(/^\/family-members\/([^/]+)$/);
     if (familyRemoval && method === "DELETE") {
       if (profile.role !== "gestao") return fail(res, 403, "Apenas a Gestão pode remover familiares.");
       const id = familyRemoval[1]!;
