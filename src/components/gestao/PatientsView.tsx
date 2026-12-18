@@ -495,6 +495,31 @@ export const PatientsView: React.FC = () => {
                 )}
               </div>
 
+              <details className="border-t border-[#EFE4E9] pt-4">
+                <summary className="cursor-pointer list-none flex items-center justify-between gap-2 text-xs font-semibold text-[#39333A]">
+                  <span>Perfil clínico estruturado</span><span className="text-[#D98BA7]">Dados de saúde</span>
+                </summary>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+                  {([
+                    ['Sexo', selectedPatient.sex], ['Tipo sanguíneo', selectedPatient.blood_type],
+                    ['Alergias', selectedPatient.allergies], ['Diagnósticos', selectedPatient.diagnoses],
+                    ['Comorbidades', selectedPatient.comorbidities], ['Cirurgias', selectedPatient.surgeries],
+                    ['Internações', selectedPatient.hospitalizations], ['Medicamentos', selectedPatient.medications],
+                    ['Mobilidade', selectedPatient.mobility], ['Dependência funcional', selectedPatient.functional_dependency],
+                    ['Risco de queda', selectedPatient.fall_risk], ['Alimentação / dieta', selectedPatient.diet],
+                    ['Deglutição', selectedPatient.swallowing], ['Pele / feridas', selectedPatient.skin_wounds],
+                    ['Dispositivos assistivos', selectedPatient.assistive_devices], ['Médico de referência', selectedPatient.physician_name],
+                    ['Contato médico', selectedPatient.physician_phone], ['Cuidados especiais', selectedPatient.special_care],
+                    ['Objetivos de cuidado', selectedPatient.care_goals],
+                  ] as Array<[string, string | null | undefined]>).map(([label, value]) => (
+                    <div key={label} className="rounded-lg bg-[#FDF8FA] p-2.5">
+                      <div className="text-[11px] font-semibold text-[#39333A]">{label}</div>
+                      <p className="mt-1 text-xs text-[#6F6870] whitespace-pre-wrap">{value || 'Não informado'}</p>
+                    </div>
+                  ))}
+                </div>
+              </details>
+
               {/* Linked Professionals */}
               <div className="border-t border-[#EFE4E9] pt-4">
                 <div className="text-xs font-semibold text-[#39333A] mb-2">
