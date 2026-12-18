@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import webpush from "web-push";
 import { Buffer } from "node:buffer";
 import { adminRest, createAuthUser, getAuthenticatedProfile, supabaseConfig, createPhotoSignedUrl, type ApiProfile } from "../supabase-api.ts";
 
@@ -16,12 +17,45 @@ async function audit(p: ApiProfile, action: string, entity: string, id: string, 
     entity_type: entity, entity_id: id, details: details ?? null,
   }) });
 }
+async function sendPushToProfile(profileId: string, title: string, message: string, event: string) {
+  const publicKey = process.env.VAPID_PUBLIC_KEY;
+  const privateKey = process.env.VAPID_PRIVATE_KEY;
+  if (!publicKey || !privateKey) return;
+  try {
+    webpush.setVapidDetails(process.env.VAPID_SUBJECT || "https://s-l-acolher.vercel.app", publicKey, privateKey);
+    const subscriptions = await rows("push_subscriptions", `&profile_id=eq.${enc(profileId)}&limit=100`);
+    for (const item of subscriptions) {
+      try {
+        const subscription = typeof item.subscription === "string" ? JSON.parse(item.subscription) : item.subscription;
+        await webpush.sendNotification(subscription, JSON.stringify({
+          title, body: message, event, url: "/",
+        }));
+      } catch (error) {
+        const statusCode = Number((error as { statusCode?: number })?.statusCode ?? 0);
+        if (statusCode === 404 || statusCode === 410) {
+          await adminRest(`push_subscriptions?endpoint=eq.${enc(String(item.endpoint))}`, { method: "DELETE", headers: { Prefer: "return=minimal" } }).catch(() => undefined);
+        } else {
+          console.error("Falha ao enviar Web Push:", error);
+        }
+      }
+    }
+  } catch (error) {
+    // Falha no canal externo nunca deve impedir a gravação da notificação interna.
+    console.error("Web Push indisponível:", error);
+  }
+}
 async function notify(profileId: string | null, role: string | null, patientId: string | null, event: string, title: string, message: string) {
   if (!profileId && !role) return;
   await adminRest("notifications", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
     recipient_profile_id: profileId, recipient_role: role, patient_id: patientId,
     event_type: event, title, message,
   }) });
+  const recipients = profileId
+    ? [profileId]
+    : role
+      ? (await rows("profiles", `&role=eq.${enc(role)}&status=eq.ativo&limit=500`)).map(item => String(item.id))
+      : [];
+  await Promise.all(recipients.map(id => sendPushToProfile(id, title, message, event)));
 }
 
 async function scanUncoveredShiftAlerts(manager: ApiProfile) {
@@ -207,6 +241,37 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     const profile = await getAuthenticatedProfile(req.headers.authorization);
     if (!profile) return fail(res, 401, "Sessão não autenticada ou expirada.");
     const body = asBody(req.body);
+
+    if (route === "/push/public-key" && method === "GET") {
+      const publicKey = process.env.VAPID_PUBLIC_KEY;
+      if (!publicKey) return fail(res, 503, "Notificações externas ainda não estão configuradas.");
+      return res.status(200).json({ publicKey });
+    }
+    if (route === "/push/subscribe" && method === "POST") {
+      const subscription = asBody(body.subscription);
+      const endpoint = clean(subscription.endpoint);
+      const keys = asBody(subscription.keys);
+      if (!endpoint || !endpoint.startsWith("https://") || !clean(keys.p256dh) || !clean(keys.auth)) {
+        return fail(res, 400, "Assinatura de notificações inválida.");
+      }
+      await adminRest("push_subscriptions?on_conflict=endpoint", {
+        method: "POST",
+        headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+        body: JSON.stringify({
+          profile_id: profile.id, endpoint, subscription,
+          user_agent: clean(req.headers["user-agent"]), updated_at: iso(),
+        }),
+      });
+      return res.status(200).json({ ok: true });
+    }
+    if (route === "/push/unsubscribe" && method === "POST") {
+      const endpoint = clean(body.endpoint);
+      if (!endpoint) return fail(res, 400, "Assinatura não informada.");
+      await adminRest(`push_subscriptions?profile_id=eq.${enc(profile.id)}&endpoint=eq.${enc(endpoint)}`, {
+        method: "DELETE", headers: { Prefer: "return=minimal" },
+      });
+      return res.status(200).json({ ok: true });
+    }
 
     // PRIVATE PROFILE PHOTOS
     if (route === "/profile-photo" && method === "POST") {
