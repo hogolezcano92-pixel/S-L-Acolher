@@ -68,8 +68,9 @@ export const AppShell: React.FC<AppShellProps> = ({
             <BrandMark className="w-10 h-10 shrink-0" />
             <div className="min-w-0">
               <div className="font-display text-base font-bold tracking-tight text-[#A64D78] truncate">
-                S&amp;L ACOLHER
+                S&amp;L Acolher
               </div>
+              <div className="text-[11px] font-semibold tracking-wide text-[#A64D78]">Cuidados</div>
               <div className="text-[11px] text-[#89818A] truncate">{roleLabel}</div>
             </div>
           </div>
@@ -130,8 +131,9 @@ export const AppShell: React.FC<AppShellProps> = ({
                   <BrandMark className="w-9 h-9 shrink-0" />
                   <div>
                     <div className="font-display text-sm font-bold text-[#A64D78]">
-                      S&amp;L ACOLHER
+                      S&amp;L Acolher
                     </div>
+                    <div className="text-[11px] font-semibold tracking-wide text-[#A64D78]">Cuidados</div>
                     <div className="text-[11px] text-[#89818A]">{roleLabel}</div>
                   </div>
                 </div>
