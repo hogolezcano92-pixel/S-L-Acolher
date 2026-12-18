@@ -10,6 +10,9 @@ import { createPatientCareReportPdf } from '../../lib/pdfReport.ts';
 
 export const DocumentsView: React.FC = () => {
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
+  const [search, setSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState<'todos' | DocumentItem['category']>('todos');
+  const [releaseFilter, setReleaseFilter] = useState<'todos' | 'internos' | 'familia'>('todos');
   const [patients, setPatients] = useState<Patient[]>([]);
   const [professionals, setProfessionals] = useState<Professional[]>([]);
   const [loading, setLoading] = useState(true);
@@ -124,6 +127,16 @@ export const DocumentsView: React.FC = () => {
     setPreviewUrl(null);
   };
 
+  const filteredDocuments = documents.filter((doc) => {
+    if (categoryFilter !== 'todos' && doc.category !== categoryFilter) return false;
+    if (releaseFilter === 'internos' && doc.released_to_family) return false;
+    if (releaseFilter === 'familia' && !doc.released_to_family) return false;
+    const query = search.trim().toLocaleLowerCase('pt-BR');
+    if (!query) return true;
+    return [doc.title, doc.description, doc.patient_name, doc.professional_name, doc.file_name]
+      .some((value) => (value || '').toLocaleLowerCase('pt-BR').includes(query));
+  });
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -201,15 +214,43 @@ export const DocumentsView: React.FC = () => {
         </div>
       </section>
 
+      <section className="rounded-2xl border border-[#EFE4E9] bg-white p-4 space-y-3">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+          <h2 className="text-sm font-semibold text-[#39333A]">Acervo de documentos</h2>
+          <span className="text-xs text-[#89818A]">{filteredDocuments.length} de {documents.length} arquivo(s)</span>
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Buscar título, paciente, profissional..."
+            className="w-full rounded-xl border border-[#EFE4E9] px-3 py-2.5 text-sm sm:col-span-1"
+          />
+          <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value as typeof categoryFilter)} className="w-full rounded-xl border border-[#EFE4E9] px-3 py-2.5 text-sm">
+            <option value="todos">Todas as categorias</option>
+            <option value="documento_paciente">Documentos de pacientes</option>
+            <option value="documento_profissional">Documentos profissionais</option>
+            <option value="foto_atendimento">Fotos de atendimento</option>
+            <option value="comunicado">Comunicados</option>
+          </select>
+          <select value={releaseFilter} onChange={(e) => setReleaseFilter(e.target.value as typeof releaseFilter)} className="w-full rounded-xl border border-[#EFE4E9] px-3 py-2.5 text-sm">
+            <option value="todos">Internos e liberados</option>
+            <option value="internos">Somente internos</option>
+            <option value="familia">Liberados à família</option>
+          </select>
+        </div>
+      </section>
+
       <div className="bg-white rounded-2xl border border-[#EFE4E9] divide-y divide-[#EFE4E9]">
         {loading ? (
           <div className="p-8 text-sm text-[#89818A]">Carregando acervo...</div>
-        ) : documents.length === 0 ? (
+        ) : filteredDocuments.length === 0 ? (
           <div className="p-10 text-center text-sm text-[#89818A]">
-            Nenhum documento ou comunicado publicado até o momento.
+            Nenhum documento corresponde aos filtros selecionados.
           </div>
         ) : (
-          documents.map((doc) => (
+          filteredDocuments.map((doc) => (
             <div key={doc.id} className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="space-y-1 flex-1 min-w-0">
                 <div className="flex items-center gap-2 text-xs text-[#89818A]">
@@ -382,7 +423,7 @@ export const DocumentsView: React.FC = () => {
                     <input
                       type="file"
                       required
-                      accept=".pdf,.jpg,.jpeg,.png,.webp,.txt"
+                      accept=".pdf,.jpg,.jpeg,.png,.webp"
                       onChange={(e) => setFile(e.target.files?.[0] ?? null)}
                       className="sr-only"
                     />
