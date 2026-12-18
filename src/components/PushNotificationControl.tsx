@@ -72,15 +72,14 @@ export const PushNotificationControl: React.FC = () => {
       setBusy(false);
     }
   };
-  if (!supported) return null;
   return (
     <div className="relative">
       <button type="button" onClick={() => void handleToggle()} disabled={busy}
-        aria-label={enabled ? 'Desativar notificações do celular' : 'Ativar notificações do celular'}
-        title={enabled ? 'Notificações do celular ativadas' : 'Ativar notificações do celular'}
+        aria-label={enabled ? 'Desativar notificações do celular' : supported ? 'Ativar notificações do celular' : 'Notificações push indisponíveis neste navegador'}
+        title={enabled ? 'Notificações do celular ativadas' : supported ? 'Ativar notificações do celular' : 'Este navegador não oferece suporte a notificações push'}
         className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 ${enabled ? 'border-[#D8E9DE] bg-[#F2FAF4] text-[#356B49]' : 'border-[#EFE4E9] bg-white text-[#39333A] hover:bg-[#FDF8FA]'}`}>
         {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : enabled ? <BellRing className="h-4 w-4" /> : <BellOff className="h-4 w-4 text-[#D98BA7]" />}
-        <span className="hidden sm:inline">{enabled ? 'Alertas ativos' : 'Ativar alertas'}</span>
+        <span className="hidden sm:inline">{enabled ? 'Alertas ativos' : supported ? 'Ativar alertas' : 'Push indisponível'}</span>
       </button>
       {hint && <div role="status" className="absolute right-0 top-full z-50 mt-2 w-64 rounded-xl border border-[#EFE4E9] bg-white p-3 text-xs leading-5 text-[#514751] shadow-lg">{hint}</div>}
     </div>
