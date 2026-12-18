@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Bell,
   CheckCheck,
@@ -41,6 +41,13 @@ export const AppShell: React.FC<AppShellProps> = ({
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [showManagementIntro, setShowManagementIntro] = useState(profile.role === 'gestao');
+
+  useEffect(() => {
+    if (profile.role !== 'gestao' || !showManagementIntro) return;
+    const timer = window.setTimeout(() => setShowManagementIntro(false), 10000);
+    return () => window.clearTimeout(timer);
+  }, [profile.role, showManagementIntro]);
 
   const unreadCount = notifications.filter((n) => n.is_read === 0).length;
   const activeNav = navItems.find((n) => n.id === activeTab);
@@ -293,10 +300,42 @@ export const AppShell: React.FC<AppShellProps> = ({
           </div>
         </header>
 
-        <main className={`sl-main-content flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto ${profile.role === 'gestao' ? 'sl-management-intro' : ''}`}>
+        <main className="sl-main-content flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
           {children}
         </main>
       </div>
+
+      {showManagementIntro && profile.role === 'gestao' && (
+        <div
+          className="sl-management-intro-overlay fixed inset-0 z-[100] flex items-center justify-center px-6"
+          role="status"
+          aria-live="polite"
+          aria-label="Apresentação da Gestão Operacional"
+        >
+          <div className="sl-management-intro-card w-full max-w-md rounded-[2rem] border border-white/70 bg-white/90 px-8 py-10 text-center shadow-[0_24px_80px_rgba(105,55,78,0.18)] backdrop-blur-xl">
+            <div className="mx-auto mb-5 flex h-20 w-20 items-center justify-center rounded-[1.7rem] bg-[#F8EAF0]">
+              <BrandMark className="h-14 w-14" />
+            </div>
+            <div className="font-display text-3xl font-bold tracking-tight text-[#A64D78]">S&amp;L Acolher</div>
+            <div className="mt-1 text-sm font-semibold tracking-[0.18em] text-[#A64D78]">CUIDADOS</div>
+            <div className="mx-auto my-6 h-px w-16 bg-[#E8C7D5]" />
+            <h1 className="font-display text-xl font-semibold text-[#39333A]">Gestão Operacional</h1>
+            <p className="mt-2 text-sm leading-relaxed text-[#89818A]">
+              Bem-vindo(a). Estamos preparando seu ambiente de gestão.
+            </p>
+            <div className="mx-auto mt-8 h-1.5 w-full overflow-hidden rounded-full bg-[#F2E4EA]">
+              <div className="sl-management-intro-progress h-full rounded-full bg-[#D98BA7]" />
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowManagementIntro(false)}
+              className="mt-6 text-xs font-medium text-[#A64D78] underline-offset-4 hover:underline"
+            >
+              Entrar agora
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
