@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { apiFetch, formatDateBr, formatDateTimeBr } from '../../lib/api.ts';
 import { ProfileAvatar, uploadProfilePhoto } from '../ProfileAvatar.tsx';
-import type { CareRecord, DocumentItem, Patient, Professional, ProfessionalAssignment } from '../../types.ts';
+import type { CareRecord, DocumentItem, Patient, Professional, ProfessionalAssignment, VitalSign, Incident, Shift, Handover } from '../../types.ts';
 
 export const PatientsView: React.FC = () => {
   const [patients, setPatients] = useState<Patient[]>([]);
@@ -25,6 +25,11 @@ export const PatientsView: React.FC = () => {
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
   const [patientHistory, setPatientHistory] = useState<CareRecord[]>([]);
   const [patientDocs, setPatientDocs] = useState<DocumentItem[]>([]);
+  const [patientVitals, setPatientVitals] = useState<VitalSign[]>([]);
+  const [patientIncidents, setPatientIncidents] = useState<Incident[]>([]);
+  const [patientShifts, setPatientShifts] = useState<Shift[]>([]);
+  const [patientHandovers, setPatientHandovers] = useState<Handover[]>([]);
+  const [detailLoading, setDetailLoading] = useState(false);
   const [assignProfId, setAssignProfId] = useState('');
 
   // Form fields
@@ -69,16 +74,32 @@ export const PatientsView: React.FC = () => {
 
   const openDetail = async (patient: Patient) => {
     setSelectedPatient(patient);
+    setDetailLoading(true);
     try {
-      const [recRes, docRes] = await Promise.all([
+      const [recRes, docRes, vitalRes, incidentRes, shiftRes, handoverRes] = await Promise.all([
         apiFetch<{ records: CareRecord[] }>(`/api/care-records?patientId=${patient.id}`),
         apiFetch<{ documents: DocumentItem[] }>('/api/documents'),
+        apiFetch<{ vitals: VitalSign[] }>(`/api/vital-signs?patientId=${patient.id}`),
+        apiFetch<{ incidents: Incident[] }>('/api/incidents'),
+        apiFetch<{ shifts: Shift[] }>('/api/shifts'),
+        apiFetch<{ handovers: Handover[] }>('/api/handovers'),
       ]);
-      setPatientHistory(recRes.records);
-      setPatientDocs(docRes.documents.filter((d) => d.patient_id === patient.id));
-    } catch {
+      setPatientHistory(recRes.records.filter((item) => item.patient_id === patient.id));
+      setPatientDocs(docRes.documents.filter((item) => item.patient_id === patient.id));
+      setPatientVitals(vitalRes.vitals.filter((item) => item.patient_id === patient.id));
+      setPatientIncidents(incidentRes.incidents.filter((item) => item.patient_id === patient.id));
+      setPatientShifts(shiftRes.shifts.filter((item) => item.patient_id === patient.id));
+      setPatientHandovers(handoverRes.handovers.filter((item) => item.patient_id === patient.id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível carregar o prontuário completo.');
       setPatientHistory([]);
       setPatientDocs([]);
+      setPatientVitals([]);
+      setPatientIncidents([]);
+      setPatientShifts([]);
+      setPatientHandovers([]);
+    } finally {
+      setDetailLoading(false);
     }
   };
 
@@ -459,6 +480,97 @@ export const PatientsView: React.FC = () => {
                     Vincular
                   </button>
                 </div>
+              </div>
+
+              {/* Unified operational record */}
+              <div className="border-t border-[#EFE4E9] pt-4 space-y-2">
+                <div className="text-xs font-semibold text-[#39333A]">Prontuário operacional</div>
+                {detailLoading ? (
+                  <p className="text-xs text-[#89818A] py-2">Carregando histórico do paciente...</p>
+                ) : (
+                  <>
+                    <details className="group rounded-xl border border-[#EFE4E9] p-3" open>
+                      <summary className="cursor-pointer list-none flex items-center justify-between gap-2 text-xs font-semibold text-[#39333A]">
+                        <span>Registros de atendimento</span><span className="text-[#D98BA7]">{patientHistory.length}</span>
+                      </summary>
+                      <div className="mt-3 space-y-2 max-h-56 overflow-y-auto">
+                        {patientHistory.length ? patientHistory.slice(0, 12).map((rec) => (
+                          <div key={rec.id} className="border-b border-[#F3EAF0] pb-2 text-xs">
+                            <div className="font-medium text-[#39333A]">{rec.title}</div>
+                            <p className="text-[#6F6870] mt-1 whitespace-pre-wrap">{rec.content}</p>
+                            <div className="text-[11px] text-[#89818A] mt-1">{rec.professional_name || 'Profissional'} · {formatDateTimeBr(rec.created_at)}</div>
+                          </div>
+                        )) : <p className="text-xs text-[#89818A]">Nenhum registro localizado.</p>}
+                      </div>
+                    </details>
+                    <details className="rounded-xl border border-[#EFE4E9] p-3">
+                      <summary className="cursor-pointer list-none flex items-center justify-between gap-2 text-xs font-semibold text-[#39333A]">
+                        <span>Sinais vitais</span><span className="text-[#D98BA7]">{patientVitals.length}</span>
+                      </summary>
+                      <div className="mt-3 space-y-2 max-h-48 overflow-y-auto">
+                        {patientVitals.length ? patientVitals.slice(0, 10).map((v) => (
+                          <div key={v.id} className="rounded-lg bg-[#FDF8FA] p-2 text-xs">
+                            <div className="text-[11px] text-[#89818A] mb-1">{v.professional_name || 'Profissional'} · {formatDateTimeBr(v.created_at)}</div>
+                            <div className="flex flex-wrap gap-x-3 gap-y-1 text-[#39333A]">
+                              {v.blood_pressure && <span>PA: {v.blood_pressure}</span>}
+                              {v.heart_rate != null && <span>FC: {v.heart_rate} bpm</span>}
+                              {v.temperature != null && <span>Temp.: {v.temperature} °C</span>}
+                              {v.oxygen_saturation != null && <span>SpO₂: {v.oxygen_saturation}%</span>}
+                              {v.respiratory_rate != null && <span>FR: {v.respiratory_rate} irpm</span>}
+                              {v.capillary_glucose != null && <span>Glicemia: {v.capillary_glucose}</span>}
+                            </div>
+                            {v.notes && <p className="text-[#6F6870] mt-1">{v.notes}</p>}
+                          </div>
+                        )) : <p className="text-xs text-[#89818A]">Nenhum sinal vital registrado.</p>}
+                      </div>
+                    </details>
+                    <details className="rounded-xl border border-[#EFE4E9] p-3">
+                      <summary className="cursor-pointer list-none flex items-center justify-between gap-2 text-xs font-semibold text-[#39333A]">
+                        <span>Escalas e frequência</span><span className="text-[#D98BA7]">{patientShifts.length}</span>
+                      </summary>
+                      <div className="mt-3 space-y-2 max-h-48 overflow-y-auto">
+                        {patientShifts.length ? patientShifts.slice(0, 12).map((shift) => (
+                          <div key={shift.id} className="border-b border-[#F3EAF0] pb-2 text-xs">
+                            <div className="font-medium text-[#39333A]">{formatDateTimeBr(shift.start_at)} – {formatDateTimeBr(shift.end_at)}</div>
+                            <div className="text-[#89818A] mt-1">{shift.professional_name || shift.replacement_name || 'Sem profissional'} · {shift.status.replace('_', ' ')}</div>
+                            {(shift.check_in_at || shift.check_out_at) && <div className="text-[#6F6870] mt-1">Entrada: {shift.check_in_at ? formatDateTimeBr(shift.check_in_at) : '—'} · Saída: {shift.check_out_at ? formatDateTimeBr(shift.check_out_at) : '—'}</div>}
+                            {shift.final_notes && <p className="text-[#6F6870] mt-1">{shift.final_notes}</p>}
+                          </div>
+                        )) : <p className="text-xs text-[#89818A]">Nenhum plantão localizado.</p>}
+                      </div>
+                    </details>
+                    <details className="rounded-xl border border-[#EFE4E9] p-3">
+                      <summary className="cursor-pointer list-none flex items-center justify-between gap-2 text-xs font-semibold text-[#39333A]">
+                        <span>Ocorrências</span><span className="text-[#D98BA7]">{patientIncidents.length}</span>
+                      </summary>
+                      <div className="mt-3 space-y-2 max-h-48 overflow-y-auto">
+                        {patientIncidents.length ? patientIncidents.slice(0, 10).map((item) => (
+                          <div key={item.id} className="border-b border-[#F3EAF0] pb-2 text-xs">
+                            <div className="flex flex-wrap justify-between gap-1"><span className="font-medium text-[#39333A]">{item.title}</span><span className="text-[#89818A]">{item.severity} · {item.status.replace('_', ' ')}</span></div>
+                            <p className="text-[#6F6870] mt-1">{item.description}</p>
+                            {item.action_taken && <p className="text-[#6F6870] mt-1">Conduta: {item.action_taken}</p>}
+                            <div className="text-[11px] text-[#89818A] mt-1">{item.professional_name || 'Gestão'} · {formatDateTimeBr(item.created_at)}</div>
+                          </div>
+                        )) : <p className="text-xs text-[#89818A]">Nenhuma ocorrência registrada.</p>}
+                      </div>
+                    </details>
+                    <details className="rounded-xl border border-[#EFE4E9] p-3">
+                      <summary className="cursor-pointer list-none flex items-center justify-between gap-2 text-xs font-semibold text-[#39333A]">
+                        <span>Passagens de plantão</span><span className="text-[#D98BA7]">{patientHandovers.length}</span>
+                      </summary>
+                      <div className="mt-3 space-y-2 max-h-48 overflow-y-auto">
+                        {patientHandovers.length ? patientHandovers.slice(0, 10).map((item) => (
+                          <div key={item.id} className="border-b border-[#F3EAF0] pb-2 text-xs">
+                            <p className="text-[#6F6870] whitespace-pre-wrap">{item.summary}</p>
+                            {item.pending_tasks && <p className="mt-1 text-[#6F6870]">Pendências: {item.pending_tasks}</p>}
+                            {item.medication_alerts && <p className="mt-1 text-[#6F6870]">Alertas: {item.medication_alerts}</p>}
+                            <div className="text-[11px] text-[#89818A] mt-1">{item.from_professional_name || 'Profissional'} · {formatDateTimeBr(item.created_at)}</div>
+                          </div>
+                        )) : <p className="text-xs text-[#89818A]">Nenhuma passagem registrada.</p>}
+                      </div>
+                    </details>
+                  </>
+                )}
               </div>
 
               {/* Recent Care History & Documents */}
