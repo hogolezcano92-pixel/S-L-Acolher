@@ -29,12 +29,14 @@ async function scanUncoveredShiftAlerts(manager: ApiProfile) {
   const now = new Date();
   const horizon = new Date(now.getTime() + 72 * 60 * 60 * 1000);
   const since = new Date(now.getTime() - 72 * 60 * 60 * 1000).toISOString();
-  const [shifts, patients, existing] = await Promise.all([
+  const [shifts, patients, attendance, existing] = await Promise.all([
     rows("shifts", "&order=start_at.asc&limit=500"),
     rows("patients", "&status=eq.ativo"),
-    rows("notifications", `&recipient_profile_id=eq.${enc(manager.id)}&event_type=eq.plantao_sem_cobertura&created_at=gte.${enc(since)}&limit=500`),
+    rows("shift_attendance", "&limit=1000"),
+    rows("notifications", `&recipient_profile_id=eq.${enc(manager.id)}&created_at=gte.${enc(since)}&limit=1000`),
   ]);
   const patientMap = new Map(patients.map(patient => [patient.id, patient.full_name]));
+  const attendanceByShift = new Map(attendance.map(item => [item.shift_id, item]));
   const knownMessages = new Set(existing.map(item => item.message));
   const uncovered = shifts.filter(shift => {
     const start = new Date(shift.start_at);
@@ -57,6 +59,41 @@ async function scanUncoveredShiftAlerts(manager: ApiProfile) {
       ? "Atenção: plantão descoberto nas próximas 24 horas"
       : "Plantão futuro aguardando cobertura";
     await notify(manager.id, null, shift.patient_id, "plantao_sem_cobertura", title, message);
+    knownMessages.add(message);
+  }
+
+  // Alertas de pontualidade: tolerância operacional de 15 minutos para check-in.
+  // Não altera o plantão nem presume falta; apenas solicita conferência da Gestão.
+  for (const shift of shifts) {
+    if (shift.is_demo === true || shift.status !== "agendado" || !shift.professional_id) continue;
+    const start = new Date(shift.start_at);
+    if (start.getTime() > now.getTime() - 15 * 60 * 1000 || new Date(shift.end_at) <= now) continue;
+    const attendanceItem = attendanceByShift.get(shift.id);
+    if (attendanceItem?.check_in_at) continue;
+    const patientName = patientMap.get(shift.patient_id) ?? "Paciente";
+    const startLabel = new Intl.DateTimeFormat("pt-BR", {
+      timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short",
+    }).format(start);
+    const message = `${patientName} · início previsto: ${startLabel} · check-in ainda não registrado após 15 minutos.`;
+    if (knownMessages.has(message)) continue;
+    await notify(manager.id, null, shift.patient_id, "atraso_checkin", "Verificar check-in não registrado", message);
+    knownMessages.add(message);
+  }
+
+  // Lembrete de encerramento: alerta após 30 minutos do fim previsto, sem registrar saída.
+  for (const shift of shifts) {
+    if (shift.is_demo === true || !shift.professional_id || shift.status === "cancelado") continue;
+    const end = new Date(shift.end_at);
+    if (end.getTime() > now.getTime() - 30 * 60 * 1000) continue;
+    const attendanceItem = attendanceByShift.get(shift.id);
+    if (!attendanceItem?.check_in_at || attendanceItem?.check_out_at) continue;
+    const patientName = patientMap.get(shift.patient_id) ?? "Paciente";
+    const endLabel = new Intl.DateTimeFormat("pt-BR", {
+      timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short",
+    }).format(end);
+    const message = `${patientName} · término previsto: ${endLabel} · check-out ainda não registrado após 30 minutos.`;
+    if (knownMessages.has(message)) continue;
+    await notify(manager.id, null, shift.patient_id, "saida_pendente_checkin", "Verificar encerramento do plantão", message);
     knownMessages.add(message);
   }
 }
