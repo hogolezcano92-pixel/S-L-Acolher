@@ -4,6 +4,7 @@ import {
   ArrowRight,
   CalendarClock,
   CheckCircle2,
+  ClipboardCheck,
   Clock,
   RefreshCw,
   Stethoscope,
@@ -22,6 +23,9 @@ interface DashboardData {
     uncoveredShifts: number;
     pendingCheckIns: number;
     pendingCheckOuts: number;
+    pendingConfirmations: number;
+    expiringProfessionalDocuments: number;
+    shiftsMissingEvolution: number;
     openIncidents: number;
   };
   recentShifts: Shift[];
@@ -132,6 +136,27 @@ export const GestaoDashboard: React.FC<GestaoDashboardProps> = ({ onNavigate }) 
       tone: data.kpis.pendingCheckOuts > 0 ? 'alert' : 'neutral',
     },
     {
+      label: 'Confirmações pendentes',
+      value: data.kpis.pendingConfirmations,
+      icon: <CalendarClock className="w-4 h-4 text-[#8C2D41]" />,
+      tab: 'shifts',
+      tone: data.kpis.pendingConfirmations > 0 ? 'alert' : 'neutral',
+    },
+    {
+      label: 'Documentos vencendo',
+      value: data.kpis.expiringProfessionalDocuments,
+      icon: <AlertTriangle className="w-4 h-4 text-[#8C2D41]" />,
+      tab: 'documents',
+      tone: data.kpis.expiringProfessionalDocuments > 0 ? 'alert' : 'neutral',
+    },
+    {
+      label: 'Evoluções pendentes',
+      value: data.kpis.shiftsMissingEvolution,
+      icon: <ClipboardCheck className="w-4 h-4 text-[#8C2D41]" />,
+      tab: 'records',
+      tone: data.kpis.shiftsMissingEvolution > 0 ? 'alert' : 'neutral',
+    },
+    {
       label: 'Ocorrências abertas',
       value: data.kpis.openIncidents,
       icon: <AlertTriangle className="w-4 h-4 text-[#8C2D41]" />,
@@ -144,6 +169,9 @@ export const GestaoDashboard: React.FC<GestaoDashboardProps> = ({ onNavigate }) 
     { label: 'Plantões sem cobertura', count: data.kpis.uncoveredShifts, detail: 'Precisam de profissional responsável.', tab: 'shifts' },
     { label: 'Check-ins pendentes', count: data.kpis.pendingCheckIns, detail: 'Verifique entradas previstas sem confirmação.', tab: 'attendance' },
     { label: 'Check-outs pendentes', count: data.kpis.pendingCheckOuts, detail: 'Verifique atendimentos sem encerramento.', tab: 'attendance' },
+    { label: 'Confirmações pendentes', count: data.kpis.pendingConfirmations, detail: 'Profissionais ainda não confirmaram os próximos plantões.', tab: 'shifts' },
+    { label: 'Documentos vencendo', count: data.kpis.expiringProfessionalDocuments, detail: 'Documentos vencidos ou com vencimento nos próximos 30 dias.', tab: 'documents' },
+    { label: 'Evoluções pendentes', count: data.kpis.shiftsMissingEvolution, detail: 'Plantões concluídos nos últimos 7 dias sem evolução finalizada.', tab: 'records' },
     { label: 'Ocorrências abertas', count: data.kpis.openIncidents, detail: 'Precisam de avaliação ou tratativa.', tab: 'incidents' },
   ].filter((item) => item.count > 0);
   const pendingCount = pendingItems.reduce((total, item) => total + item.count, 0);
