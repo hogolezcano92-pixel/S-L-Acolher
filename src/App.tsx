@@ -48,7 +48,7 @@ const GESTAO_NAV: NavItem[] = [
   { id: 'records', label: 'Registros de atendimento', icon: <ClipboardCheck className="w-4 h-4" /> },
   { id: 'incidents', label: 'Ocorrências', icon: <AlertTriangle className="w-4 h-4" /> },
   { id: 'reports', label: 'Relatórios', icon: <BarChart3 className="w-4 h-4" /> },
-  { id: 'documents', label: 'Documentos', icon: <FileText className="w-4 h-4" /> },
+  { id: 'documents', label: 'Prontuário Clínico', icon: <FileText className="w-4 h-4" /> },
   { id: 'settings', label: 'Configurações', icon: <Settings className="w-4 h-4" /> },
 ];
 
