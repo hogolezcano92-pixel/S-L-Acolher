@@ -239,56 +239,50 @@ export const GestaoDashboard: React.FC<GestaoDashboardProps> = ({ onNavigate }) 
               </button>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-[#EFE4E9] text-[11px] font-medium text-[#89818A]">
-                    <th className="py-3 px-5">Paciente</th>
-                    <th className="py-3 px-4">Profissional</th>
-                    <th className="py-3 px-4">Previsão</th>
-                    <th className="py-3 px-4">Entrada / Saída</th>
-                    <th className="py-3 px-5 text-right">Situação</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#EFE4E9] text-sm">
-                  {data.recentShifts.map((s) => (
-                    <tr key={s.id} className="hover:bg-[#FDF8FA]/70">
-                      <td className="py-3 px-5 font-medium text-[#39333A]">
-                        {s.patient_name}
-                        {s.is_demo === 1 && (
-                          <span className="ml-2 text-[11px] text-[#89818A]">· Demo</span>
-                        )}
-                      </td>
-                      <td className="py-3 px-4 text-xs text-[#39333A]">
-                        {s.professional_name || (
-                          <span className="text-[#8C2D41] font-medium">Sem cobertura</span>
-                        )}
-                      </td>
-                      <td className="py-3 px-4 text-xs text-[#89818A] tabular-nums">
-                        {formatDateTimeBr(s.start_at)}
-                      </td>
-                      <td className="py-3 px-4 text-xs text-[#89818A] tabular-nums">
-                        {s.check_in_at ? formatDateTimeBr(s.check_in_at) : 'Aguardando'}
-                        {s.check_out_at ? ` → ${formatDateTimeBr(s.check_out_at)}` : ''}
-                      </td>
-                      <td className="py-3 px-5 text-right text-xs font-medium">
-                        <span
-                          className={
-                            s.status === 'em_andamento' || s.status === 'concluido'
-                              ? 'text-[#1F5B3F]'
-                              : s.status === 'descoberto' || s.status === 'falta'
-                                ? 'text-[#8C2D41]'
-                                : 'text-[#89818A]'
-                          }
-                        >
-                          {shiftStatusLabel(s.status)}
-                        </span>
-                      </td>
+            <>
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full min-w-[760px] text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-[#EFE4E9] text-[11px] font-medium text-[#89818A]">
+                      <th className="py-3 px-5">Paciente</th>
+                      <th className="py-3 px-4">Profissional</th>
+                      <th className="py-3 px-4">Previsão</th>
+                      <th className="py-3 px-4">Entrada / Saída</th>
+                      <th className="py-3 px-5 text-right">Situação</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-[#EFE4E9] text-sm">
+                    {data.recentShifts.map((s) => (
+                      <tr key={s.id} className="hover:bg-[#FDF8FA]/70">
+                        <td className="py-3 px-5 font-medium text-[#39333A]">{s.patient_name}{s.is_demo === 1 && <span className="ml-2 text-[11px] text-[#89818A]">· Demo</span>}</td>
+                        <td className="py-3 px-4 text-xs text-[#39333A]">{s.professional_name || <span className="text-[#8C2D41] font-medium">Sem cobertura</span>}</td>
+                        <td className="py-3 px-4 text-xs text-[#89818A] tabular-nums">{formatDateTimeBr(s.start_at)}</td>
+                        <td className="py-3 px-4 text-xs text-[#89818A] tabular-nums">{s.check_in_at ? formatDateTimeBr(s.check_in_at) : 'Aguardando'}{s.check_out_at ? ` → ${formatDateTimeBr(s.check_out_at)}` : ''}</td>
+                        <td className="py-3 px-5 text-right text-xs font-medium"><span className={s.status === 'em_andamento' || s.status === 'concluido' ? 'text-[#1F5B3F]' : s.status === 'descoberto' || s.status === 'falta' ? 'text-[#8C2D41]' : 'text-[#89818A]'}>{shiftStatusLabel(s.status)}</span></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="md:hidden divide-y divide-[#EFE4E9]">
+                {data.recentShifts.map((s) => (
+                  <article key={s.id} className="p-4 space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-[11px] uppercase tracking-wide text-[#89818A]">Paciente</p>
+                        <p className="font-semibold text-sm text-[#39333A] break-words">{s.patient_name}</p>
+                      </div>
+                      <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold ${s.status === 'em_andamento' || s.status === 'concluido' ? 'bg-[#DCEFE5] text-[#1F5B3F]' : s.status === 'descoberto' || s.status === 'falta' ? 'bg-[#F8E1E5] text-[#8C2D41]' : 'bg-[#F7E8EE] text-[#765766]'}`}>{shiftStatusLabel(s.status)}</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3 text-xs">
+                      <div className="min-w-0"><p className="text-[#89818A] mb-0.5">Profissional</p><p className="font-medium text-[#39333A] break-words">{s.professional_name || 'Sem cobertura'}</p></div>
+                      <div><p className="text-[#89818A] mb-0.5">Previsão</p><p className="font-medium text-[#39333A] tabular-nums">{formatDateTimeBr(s.start_at)}</p></div>
+                      <div className="col-span-2"><p className="text-[#89818A] mb-0.5">Entrada / Saída</p><p className="font-medium text-[#39333A] tabular-nums">{s.check_in_at ? formatDateTimeBr(s.check_in_at) : 'Aguardando entrada'}{s.check_out_at ? ` → ${formatDateTimeBr(s.check_out_at)}` : ''}</p></div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </>
           )}
         </div>
 
