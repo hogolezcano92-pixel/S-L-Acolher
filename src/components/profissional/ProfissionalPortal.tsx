@@ -283,6 +283,21 @@ export const ProfissionalPortal: React.FC<ProfissionalPortalProps> = ({
     }
   };
 
+  const handleConfirmShift = async (shiftId: string) => {
+    setSaving(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await apiFetch(`/api/shifts/${shiftId}/confirm`, { method: 'PATCH' });
+      setNotice('Presença confirmada. A Gestão foi notificada.');
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível confirmar o plantão.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleAbsenceRequest = async (shiftId: string) => {
     if (absenceReason.trim().length < 5) {
       setError('Descreva brevemente o motivo da impossibilidade (mínimo de 5 caracteres).');
@@ -449,6 +464,15 @@ export const ProfissionalPortal: React.FC<ProfissionalPortalProps> = ({
                     )}
                     {s.absence_request?.status === 'recusada' && (
                       <span className="text-xs font-medium text-[#8C2D41]">Solicitação anterior não aprovada</span>
+                    )}
+                    {s.status === 'agendado' && new Date(s.start_at).getTime() > Date.now() && (
+                      s.professional_confirmed_at ? (
+                        <span className="text-xs font-semibold text-[#1F5B3F]">Presença confirmada</span>
+                      ) : (
+                        <button type="button" disabled={saving} onClick={() => handleConfirmShift(s.id)} className="rounded-lg bg-[#EAF5ED] px-3 py-2 text-xs font-semibold text-[#1F5B3F] disabled:opacity-50">
+                          {saving ? 'Confirmando...' : 'Confirmar presença'}
+                        </button>
+                      )
                     )}
                     <button
                       type="button"
