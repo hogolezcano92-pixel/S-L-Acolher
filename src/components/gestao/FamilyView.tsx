@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link2, Plus, ShieldAlert, ShieldCheck, X, Search, ChevronDown } from 'lucide-react';
+import { Link2, Plus, ShieldAlert, ShieldCheck, X, Search, ChevronDown, Trash2 } from 'lucide-react';
 import { apiFetch } from '../../lib/api.ts';
 import { ProfileAvatar, uploadProfilePhoto } from '../ProfileAvatar.tsx';
 import type { FamilyMember, Patient, PatientFamilyLink } from '../../types.ts';
@@ -97,6 +97,16 @@ export const FamilyView: React.FC = () => {
     }
   };
 
+  const handleRemove = async (fm: FamilyMember) => {
+    if (!window.confirm(`Remover o cadastro de ${fm.full_name}? O acesso será bloqueado, mas os vínculos e históricos serão preservados.`)) return;
+    setError(null);
+    try {
+      await apiFetch(`/api/family-members/${encodeURIComponent(fm.id)}`, { method: 'DELETE' });
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível remover o familiar.');
+    }
+  };
   const handleTogglePermission = async (
     link: PatientFamilyLink,
     field:
@@ -306,6 +316,9 @@ export const FamilyView: React.FC = () => {
                           Reativar acesso
                         </>
                       )}
+                    </button>
+                    <button type="button" onClick={() => void handleRemove(fm)} className="flex items-center gap-1.5 rounded-xl border border-[#F0D7DE] bg-white hover:bg-[#FFF7F8] px-3 py-1.5 text-xs font-medium text-[#8C2D41] cursor-pointer">
+                      <Trash2 className="w-3.5 h-3.5" /> Remover cadastro
                     </button>
                   </div>
                 </div>
