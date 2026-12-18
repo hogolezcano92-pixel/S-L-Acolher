@@ -139,6 +139,13 @@ export const GestaoDashboard: React.FC<GestaoDashboardProps> = ({ onNavigate }) 
     },
   ];
 
+  const pendingItems = [
+    { label: 'Plantões sem cobertura', count: data.kpis.uncoveredShifts, detail: 'Precisam de profissional responsável.', tab: 'shifts' },
+    { label: 'Check-ins pendentes', count: data.kpis.pendingCheckIns, detail: 'Verifique entradas previstas sem confirmação.', tab: 'attendance' },
+    { label: 'Check-outs pendentes', count: data.kpis.pendingCheckOuts, detail: 'Verifique atendimentos sem encerramento.', tab: 'attendance' },
+    { label: 'Ocorrências abertas', count: data.kpis.openIncidents, detail: 'Precisam de avaliação ou tratativa.', tab: 'incidents' },
+  ].filter((item) => item.count > 0);
+
   return (
     <div className="space-y-7">
       {/* Header row */}
@@ -199,6 +206,32 @@ export const GestaoDashboard: React.FC<GestaoDashboardProps> = ({ onNavigate }) 
           );
         })}
       </div>
+
+      <section className="rounded-2xl border border-[#EFE4E9] bg-white overflow-hidden">
+        <div className="px-5 py-4 border-b border-[#EFE4E9] flex items-center justify-between gap-3">
+          <div>
+            <h2 className="font-display text-base font-semibold text-[#39333A]">Pendências que exigem atenção</h2>
+            <p className="text-xs text-[#89818A] mt-0.5">Acesso rápido aos pontos que precisam de acompanhamento.</p>
+          </div>
+          <span className="rounded-full bg-[#F8E1E5] px-2.5 py-1 text-xs font-semibold text-[#8C2D41]">{pendingItems.reduce((total, item) => total + item.count, 0)} pendência(s)</span>
+        </div>
+        {pendingItems.length === 0 ? (
+          <p className="px-5 py-6 text-sm text-[#1F5B3F]">Nenhuma pendência operacional identificada pelos indicadores atuais.</p>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#EFE4E9]">
+            {pendingItems.map((item) => (
+              <button key={item.label} type="button" onClick={() => onNavigate(item.tab)} className="p-4 text-left hover:bg-[#FDF8FA] transition-colors cursor-pointer">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#39333A]">{item.label}</span>
+                  <span className="text-lg font-bold tabular-nums text-[#8C2D41]">{item.count}</span>
+                </div>
+                <p className="mt-1 text-[11px] leading-relaxed text-[#89818A]">{item.detail}</p>
+                <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-[#C87493]">Acompanhar <ArrowRight className="h-3 w-3" /></span>
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
 
       {/* Split Lower Section */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
