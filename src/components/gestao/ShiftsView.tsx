@@ -863,7 +863,10 @@ export const ShiftsView: React.FC = () => {
                 </label>
                 <select
                   value={editProfId}
-                  onChange={(e) => setEditProfId(e.target.value)}
+                  onChange={(e) => {
+                    setEditProfId(e.target.value);
+                    if (e.target.value && editStatus === 'descoberto') setEditStatus('agendado');
+                  }}
                   className="w-full rounded-xl border border-[#EFE4E9] px-3.5 py-2 text-sm focus:border-[#D98BA7] focus:outline-none"
                 >
                   <option value="">Sem cobertura</option>
