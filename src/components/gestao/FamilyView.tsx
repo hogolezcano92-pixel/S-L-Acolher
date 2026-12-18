@@ -146,7 +146,7 @@ export const FamilyView: React.FC = () => {
           canViewCareRecords: true,
           canViewVitalSigns: true,
           canViewIncidents: true,
-          canViewDocuments: true,
+          canViewDocuments: false,
         }),
       });
       setLinkModalFamily(null);
