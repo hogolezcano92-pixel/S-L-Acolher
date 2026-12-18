@@ -14,6 +14,7 @@ import {
   Megaphone,
   Repeat,
   Settings,
+  ShieldCheck,
   Stethoscope,
   UserCheck,
   Users,
@@ -21,6 +22,7 @@ import {
 import { AppShell, type NavItem } from './components/AppShell.tsx';
 import { FamiliarPortal } from './components/familiar/FamiliarPortal.tsx';
 import { AttendanceMonitorView } from './components/gestao/AttendanceMonitorView.tsx';
+import { AdminApprovalsView } from './components/gestao/AdminApprovalsView.tsx';
 import { CareRecordsManagerView } from './components/gestao/CareRecordsManagerView.tsx';
 import { DocumentsView } from './components/gestao/DocumentsView.tsx';
 import { FamilyView } from './components/gestao/FamilyView.tsx';
@@ -126,7 +128,7 @@ export default function App() {
 
   const navItems =
     profile.role === 'gestao'
-      ? GESTAO_NAV
+      ? [...GESTAO_NAV, ...(profile.isPrimaryAdmin ? [{ id: 'admin-approvals', label: 'Aprovação de gestores', icon: <ShieldCheck className="w-4 h-4" /> }] : [])]
       : profile.role === 'profissional'
         ? PROFISSIONAL_NAV
         : FAMILIAR_NAV;
@@ -168,6 +170,7 @@ export default function App() {
           {activeTab === 'reports' && <ReportsView />}
           {activeTab === 'documents' && <DocumentsView />}
           {activeTab === 'settings' && <SettingsView />}
+          {activeTab === 'admin-approvals' && profile.isPrimaryAdmin && <AdminApprovalsView />}
         </>
       )}
 
