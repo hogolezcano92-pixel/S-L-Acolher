@@ -817,6 +817,39 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       return res.status(200).json({releasedToFamily:released});
     }
 
+    // GLOBAL STAFF / FAMILY HISTORY PURGE — Gestor only, transactional DB function.
+    if (route === "/settings/purge-preview" && method === "GET") {
+      if (profile.role !== "gestao") return fail(res, 403, "Apenas a Gestão pode consultar esta operação.");
+      const preview = await adminRest<Row>("rpc/purge_staff_family_history_preview", { method: "POST", body: JSON.stringify({}) });
+      return res.status(200).json({ preview });
+    }
+    if (route === "/settings/purge-staff-family" && method === "POST") {
+      if (profile.role !== "gestao" || profile.status !== "ativo") return fail(res, 403, "Apenas um gestor ativo pode executar esta operação.");
+      if (body.confirmation !== "APAGAR TUDO") return fail(res, 400, "Digite APAGAR TUDO para confirmar a exclusão.");
+      const result = await adminRest<{ profiles_deleted: number; clinical_history_deleted: boolean; storage_paths?: string[] }>(
+        "rpc/purge_staff_family_history",
+        { method: "POST", body: JSON.stringify({ p_actor_profile_id: profile.id }) },
+      );
+      let storageWarning: string | null = null;
+      const paths = Array.isArray(result.storage_paths) ? result.storage_paths : [];
+      if (paths.length) {
+        const cfg = supabaseConfig();
+        const storageResponse = await fetch(`${cfg.url}/storage/v1/object/sl-acolher-documents`, {
+          method: "DELETE",
+          headers: { apikey: cfg.serviceKey, Authorization: `Bearer ${cfg.serviceKey}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ prefixes: paths }),
+        });
+        if (!storageResponse.ok) storageWarning = "Os registros foram removidos, mas alguns arquivos do armazenamento precisam de verificação manual.";
+      }
+      await audit(profile, "GLOBAL_STAFF_FAMILY_PURGE_COMPLETED", "system", "staff-family-history", "Cadastros, vínculos, histórico clínico e arquivos associados removidos.");
+      return res.status(200).json({
+        message: "Limpeza geral concluída. Cadastros de profissionais e familiares, vínculos, registros operacionais e histórico clínico foram removidos. Pacientes e contas da Gestão foram preservados.",
+        profilesDeleted: result.profiles_deleted,
+        clinicalHistoryDeleted: result.clinical_history_deleted,
+        storageWarning,
+      });
+    }
+
     // NOTIFICATIONS / SETTINGS / AUDIT
     if (route === "/notifications" && method === "GET") {
       const notifications = await rows("notifications", `&recipient_profile_id=eq.${enc(profile.id)}&order=created_at.desc&limit=40`);
