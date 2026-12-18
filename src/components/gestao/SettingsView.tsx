@@ -16,7 +16,10 @@ export const SettingsView: React.FC = () => {
   const [newPassword, setNewPassword] = useState('');
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);\n  const [purgePreview, setPurgePreview] = useState<Record<string, number>>({});\n  const [showPurge, setShowPurge] = useState(false);\n  const [purgeConfirmation, setPurgeConfirmation] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [purgePreview, setPurgePreview] = useState<Record<string, number>>({});
+  const [showPurge, setShowPurge] = useState(false);
+  const [purgeConfirmation, setPurgeConfirmation] = useState('');
 
   const load = async () => {
     try {
@@ -28,7 +31,8 @@ export const SettingsView: React.FC = () => {
       ]);
       setSettings(setRes.settings);
       setAuditLogs(logRes.logs);
-      setHasDemo(statusRes.hasDemoData);\n      setPurgePreview(purgeRes.preview || {});
+      setHasDemo(statusRes.hasDemoData);
+      setPurgePreview(purgeRes.preview || {});
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao carregar configurações.');
     }
