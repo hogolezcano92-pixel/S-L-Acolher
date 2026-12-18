@@ -108,19 +108,23 @@ export default async function handler(
       }),
     });
 
-    await adminRest("audit_logs", {
-      method: "POST",
-      headers: { Prefer: "return=minimal" },
-      body: JSON.stringify({
-        actor_profile_id: actor.id,
-        actor_name: actor.fullName,
-        actor_role: "gestao",
-        action: decision === "aprovado" ? "aprovar_gestor_operacional" : "rejeitar_gestor_operacional",
-        entity_type: "admin_registration_request",
-        entity_id: requestId,
-        details: `${item.full_name} (${item.email}) — ${decision} pelo gestor principal.`,
-      }),
-    });
+    try {
+      await adminRest("audit_logs", {
+        method: "POST",
+        headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({
+          actor_profile_id: actor.id,
+          actor_name: actor.fullName,
+          actor_role: "gestao",
+          action: decision === "aprovado" ? "aprovar_gestor_operacional" : "rejeitar_gestor_operacional",
+          entity_type: "admin_registration_request",
+          entity_id: requestId,
+          details: `${item.full_name} (${item.email}) — ${decision} pelo gestor principal.`,
+        }),
+      });
+    } catch (auditError) {
+      console.error("S&L Acolher approval audit log error:", auditError);
+    }
 
     response.status(200).json({
       message: decision === "aprovado"
