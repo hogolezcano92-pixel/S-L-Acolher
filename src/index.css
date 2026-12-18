@@ -124,6 +124,11 @@
   animation: sl-content-in 260ms ease-out both;
 }
 
+/* Entrada pós-login da Gestão: duração ampliada para 10 segundos. */
+.sl-main-content.sl-management-intro {
+  animation-duration: 10s;
+}
+
 @keyframes sl-content-in {
   from { opacity: 0; transform: translateY(5px); }
   to { opacity: 1; transform: translateY(0); }
