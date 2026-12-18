@@ -16,18 +16,18 @@ export const SettingsView: React.FC = () => {
   const [newPassword, setNewPassword] = useState('');
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(false);\n  const [purgePreview, setPurgePreview] = useState<Record<string, number>>({});\n  const [showPurge, setShowPurge] = useState(false);\n  const [purgeConfirmation, setPurgeConfirmation] = useState('');
 
   const load = async () => {
     try {
-      const [setRes, logRes, statusRes] = await Promise.all([
+      const [setRes, logRes, statusRes, purgeRes] = await Promise.all([
         apiFetch<{ settings: Record<string, string> }>('/api/settings'),
         apiFetch<{ logs: AuditLog[] }>('/api/audit-logs'),
         apiFetch<{ hasDemoData: boolean }>('/api/auth/status'),
       ]);
       setSettings(setRes.settings);
       setAuditLogs(logRes.logs);
-      setHasDemo(statusRes.hasDemoData);
+      setHasDemo(statusRes.hasDemoData);\n      setPurgePreview(purgeRes.preview || {});
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao carregar configurações.');
     }
@@ -99,6 +99,32 @@ export const SettingsView: React.FC = () => {
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao carregar dados de demonstração.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handlePurgeStaffFamily = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setMessage(null);
+    setError(null);
+    if (purgeConfirmation !== 'APAGAR TUDO') {
+      setError('Digite exatamente APAGAR TUDO para confirmar.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await apiFetch<{ message: string; storageWarning?: string | null }>('/api/settings/purge-staff-family', {
+        method: 'POST',
+        body: JSON.stringify({ confirmation: purgeConfirmation }),
+      });
+      setMessage(res.storageWarning ? `${res.message} ${res.storageWarning}` : res.message);
+      setPurgeConfirmation('');
+      setShowPurge(false);
+      setCreatedDemoAccounts([]);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível concluir a limpeza.');
     } finally {
       setBusy(false);
     }
@@ -306,6 +332,70 @@ export const SettingsView: React.FC = () => {
               </div>
             ))}
           </div>
+        )}
+      </div>
+
+      {/* Irreversible staff/family and clinical history purge */}
+      <div className="rounded-2xl border border-[#E8B9C4] bg-white p-6 space-y-4">
+        <div className="flex items-start gap-3">
+          <div className="rounded-xl bg-[#FBECEF] p-2 text-[#A33E59]"><Trash2 className="h-5 w-5" /></div>
+          <div className="min-w-0">
+            <h2 className="font-display text-base font-semibold text-[#8C2D41]">Limpeza geral de profissionais e familiares</h2>
+            <p className="mt-1 text-sm leading-6 text-[#756B76]">
+              Remove cadastros e acessos de profissionais e familiares, vínculos com pacientes, escalas, check-ins,
+              documentos enviados por eles, ocorrências, passagens de plantão, evoluções, retificações e sinais vitais.
+              Os cadastros dos pacientes e as contas da Gestão serão preservados.
+            </p>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          {[
+            ['Profissionais', purgePreview.professionals],
+            ['Familiares', purgePreview.families],
+            ['Evoluções / registros', purgePreview.care_records],
+            ['Sinais vitais', purgePreview.vital_signs],
+            ['Plantões', purgePreview.shifts],
+            ['Check-ins / check-outs', purgePreview.attendance],
+            ['Ocorrências', purgePreview.incidents],
+            ['Passagens de plantão', purgePreview.handovers],
+            ['Documentos associados', purgePreview.documents],
+            ['Vínculos profissionais', purgePreview.assignments],
+            ['Vínculos familiares', purgePreview.family_links],
+            ['Acessos', purgePreview.profiles],
+          ].map(([label, count]) => (
+            <div key={String(label)} className="rounded-xl border border-[#F0E3E8] bg-[#FDF8FA] px-3 py-2.5">
+              <div className="text-xl font-semibold tabular-nums text-[#39333A]">{Number(count ?? 0)}</div>
+              <div className="mt-0.5 text-xs text-[#89818A]">{label}</div>
+            </div>
+          ))}
+        </div>
+        <div className="rounded-xl bg-[#FFF7F0] border border-[#F2D8BD] px-4 py-3 text-xs leading-5 text-[#81542E]">
+          Atenção: a exclusão do histórico clínico é permanente e não poderá ser desfeita. Faça um backup antes de executar.
+          A trilha de auditoria manterá somente o registro da operação realizada pela Gestão.
+        </div>
+        {!showPurge ? (
+          <button type="button" onClick={() => setShowPurge(true)} disabled={busy}
+            className="rounded-xl border border-[#DCA3B1] bg-[#FBECEF] px-4 py-2.5 text-sm font-semibold text-[#8C2D41] hover:bg-[#F6DFE5] disabled:opacity-50">
+            Revisar e confirmar limpeza geral
+          </button>
+        ) : (
+          <form onSubmit={handlePurgeStaffFamily} className="rounded-xl border border-[#E8B9C4] p-4 space-y-3">
+            <p className="text-sm font-semibold text-[#39333A]">Confirmação final</p>
+            <p className="text-xs leading-5 text-[#756B76]">Para autorizar a exclusão de todos os itens acima, digite <strong>APAGAR TUDO</strong>.</p>
+            <input value={purgeConfirmation} onChange={e => setPurgeConfirmation(e.target.value)}
+              placeholder="Digite APAGAR TUDO" autoComplete="off"
+              className="w-full rounded-xl border border-[#E8B9C4] px-3.5 py-2.5 text-sm" />
+            <div className="flex flex-wrap gap-2">
+              <button type="submit" disabled={busy || purgeConfirmation !== 'APAGAR TUDO'}
+                className="rounded-xl bg-[#A33E59] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-40">
+                {busy ? 'Processando...' : 'Apagar definitivamente'}
+              </button>
+              <button type="button" onClick={() => { setShowPurge(false); setPurgeConfirmation(''); }}
+                disabled={busy} className="rounded-xl border border-[#EFE4E9] px-4 py-2.5 text-sm text-[#514751]">
+                Cancelar
+              </button>
+            </div>
+          </form>
         )}
       </div>
 
