@@ -26,6 +26,7 @@ export const DocumentsView: React.FC = () => {
   const [description, setDescription] = useState('');
   const [patientId, setPatientId] = useState('');
   const [professionalId, setProfessionalId] = useState('');
+  const [expirationDate, setExpirationDate] = useState('');
   const [releasedToFamily, setReleasedToFamily] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
@@ -85,6 +86,7 @@ export const DocumentsView: React.FC = () => {
           description,
           patientId: patientId || null,
           professionalId: professionalId || null,
+          expirationDate: category === 'documento_profissional' ? expirationDate || null : null,
           releasedToFamily,
           fileBase64,
           fileName: file?.name ?? null,
@@ -94,6 +96,7 @@ export const DocumentsView: React.FC = () => {
       setModalOpen(false);
       setTitle('');
       setDescription('');
+      setExpirationDate('');
       setFile(null);
       await load();
     } catch (err) {
@@ -278,6 +281,7 @@ export const DocumentsView: React.FC = () => {
                     </div>
                     <div className="text-sm font-semibold text-[#39333A]">{doc.title}</div>
                     {doc.description && <p className="text-xs text-[#89818A] leading-relaxed">{doc.description}</p>}
+                    {doc.category === 'documento_profissional' && doc.expiration_date && <p className={`text-[11px] font-medium ${new Date(`${doc.expiration_date}T23:59:59`) < new Date() ? 'text-[#B54747]' : 'text-[#89818A]'}`}>Validade: {new Date(`${doc.expiration_date}T12:00:00`).toLocaleDateString('pt-BR')} {new Date(`${doc.expiration_date}T23:59:59`) < new Date() ? '· Vencido' : ''}</p>}
                     <div className="text-[11px] text-[#89818A] tabular-nums">
                       Registrado por {doc.uploaded_by_name} em {formatDateTimeBr(doc.created_at)}{doc.file_name ? ` · ${doc.file_name}` : ''}
                     </div>
@@ -377,6 +381,13 @@ export const DocumentsView: React.FC = () => {
                       </option>
                     ))}
                   </select>
+                </div>
+              )}
+              {category === 'documento_profissional' && (
+                <div>
+                  <label className="block text-xs font-medium text-[#39333A] mb-1">Data de validade</label>
+                  <input type="date" value={expirationDate} onChange={(e) => setExpirationDate(e.target.value)} className="w-full rounded-xl border border-[#EFE4E9] px-3.5 py-2 text-sm" />
+                  <p className="mt-1 text-[11px] text-[#89818A]">Opcional. A Gestão receberá alertas no sininho até 30 dias antes do vencimento e após vencer.</p>
                 </div>
               )}
               <div>
