@@ -1,4 +1,4 @@
-import { createAuthUser, loadApiProfile } from "../../supabase-api.ts";
+import { adminRest, createAuthUser } from "../../supabase-api.ts";
 
 type ApiResponse = {
   status(code: number): ApiResponse;
@@ -19,32 +19,21 @@ export default async function handler(
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   const password = typeof body.password === "string" ? body.password : "";
   const phone = typeof body.phone === "string" ? body.phone.trim() : undefined;
-  const passcode = typeof body.bootstrapPasscode === "string" ? body.bootstrapPasscode : "";
-  const requiredPasscode = process.env.ADMIN_BOOTSTRAP_PASSCODE?.trim();
-
-  if (!requiredPasscode) {
-    response.status(503).json({ error: "O cadastro de gestores adicionais ainda não foi habilitado. A administração precisa configurar o código de ativação no servidor." });
-    return;
-  }
-  if (passcode !== requiredPasscode) {
-    response.status(403).json({ error: "Código de ativação inválido." });
-    return;
-  }
   if (fullName.length < 2 || !email.includes("@") || password.length < 8) {
     response.status(400).json({ error: "Informe nome completo, e-mail válido e senha com no mínimo 8 caracteres." });
     return;
   }
 
   try {
-    const userId = await createAuthUser({ email, password, fullName, phone, role: "gestao" });
-    const profile = await loadApiProfile(userId);
-    if (!profile || profile.role !== "gestao") {
-      response.status(500).json({ error: "O usuário foi criado, mas o perfil de Gestão não foi confirmado. Contate o suporte antes de tentar novamente." });
-      return;
-    }
-    response.status(201).json({ message: "Gestor operacional cadastrado com sucesso. Já pode entrar com seu e-mail e senha." });
+    const userId = await createAuthUser({ email, password, fullName, phone, role: "gestao", emailConfirmed: false, initialStatus: "inativo" });
+    await adminRest("admin_registration_requests", {
+      method: "POST",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({ profile_id: userId, full_name: fullName, email, phone: phone || null, status: "pendente" }),
+    });
+    response.status(201).json({ message: "Solicitação enviada. Seu acesso ficará disponível após a aprovação do gestor principal." });
   } catch (error) {
-    console.error("S&L Acolher additional admin registration error:", error);
+    console.error("S&L Acolher admin registration request error:", error);
     const message = error instanceof Error ? error.message : "Não foi possível cadastrar o gestor operacional.";
     response.status(400).json({ error: message });
   }
