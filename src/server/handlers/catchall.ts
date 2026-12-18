@@ -3,7 +3,7 @@ import webpush from "web-push";
 import { Buffer } from "node:buffer";
 import { adminRest, createAuthUser, getAuthenticatedProfile, supabaseConfig, createPhotoSignedUrl, type ApiProfile } from "../supabase-api.ts";
 
-type Req = { method?: string; body?: unknown; headers: { authorization?: string }; url?: string; query?: Record<string, unknown> };
+type Req = { method?: string; body?: unknown; headers: { authorization?: string; "user-agent"?: string }; url?: string; query?: Record<string, unknown> };
 type Res = { status(code: number): Res; json(body: unknown): void };
 type Row = Record<string, any>;
 const clean = (v: unknown) => typeof v === "string" && v.trim() ? v.trim() : null;
