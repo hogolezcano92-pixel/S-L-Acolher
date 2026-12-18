@@ -6,7 +6,7 @@ self.addEventListener("push", (event) => {
     body: payload.body || "Você tem uma nova atualização operacional.",
     icon: "/icons/apple-touch-icon.png",
     badge: "/icons/apple-touch-icon.png",
-    tag: payload.event || "sl-acolher-update",
+    tag: payload.tag || `${payload.event || "sl-acolher-update"}-${Date.now()}`,
     renotify: true,
     data: { url: payload.url || "/" },
   };
