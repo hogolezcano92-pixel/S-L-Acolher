@@ -482,7 +482,7 @@ export const ProfissionalPortal: React.FC<ProfissionalPortalProps> = ({
                       Check-in/out <ArrowRight className="w-3.5 h-3.5" />
                     </button>
                   </div>
-                  {isCuidador && s.status === 'agendado' && s.absence_request?.status !== 'pendente' && (
+                  {s.status === 'agendado' && s.absence_request?.status !== 'pendente' && (
                     <div className="w-full">
                       {absenceShiftId === s.id ? (
                         <div className="mt-2 rounded-xl border border-[#EFE4E9] bg-[#FFFCFD] p-3 space-y-2">
