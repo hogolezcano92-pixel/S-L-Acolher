@@ -356,6 +356,32 @@ export const ShiftsView: React.FC = () => {
     }));
   }, [professionals, shifts, startAtLocal, endAtLocal]);
 
+  const suggestedProfessionals = useMemo(() => {
+    if (!editingShift) return [];
+    const excludedIds = new Set([
+      editingShift.professional_id,
+      editingShift.absence_request?.professional_id,
+    ].filter(Boolean) as string[]);
+    const referenceProfessionalId = editingShift.professional_id
+      || editingShift.absence_request?.professional_id
+      || editingShift.replacement_professional_id;
+    const referenceCategory = professionals.find((person) => person.id === referenceProfessionalId)?.category;
+    const previousPatientProfessionals = new Set(
+      shifts
+        .filter((shift) => shift.patient_id === editingShift.patient_id && shift.id !== editingShift.id && shift.status !== 'cancelado')
+        .flatMap((shift) => [shift.professional_id, shift.replacement_professional_id].filter(Boolean) as string[]),
+    );
+    return availableProfessionals
+      .filter((person) => !excludedIds.has(person.id))
+      .filter((person) => !referenceCategory || person.category === referenceCategory)
+      .sort((a, b) => {
+        const aHasPatientExperience = previousPatientProfessionals.has(a.id) ? 1 : 0;
+        const bHasPatientExperience = previousPatientProfessionals.has(b.id) ? 1 : 0;
+        return bHasPatientExperience - aHasPatientExperience || a.full_name.localeCompare(b.full_name, 'pt-BR');
+      })
+      .slice(0, 3);
+  }, [editingShift, availableProfessionals, professionals, shifts]);
+
   const editProfessionalConflicts = useMemo(() => {
     if (!editingShift || !editProfId && !editRepProfId) return [];
     const assignedIds = editStatus === 'substituido' && editRepProfId
@@ -857,6 +883,43 @@ export const ShiftsView: React.FC = () => {
               </button>
             </div>
             <form onSubmit={handleUpdateShift} className="space-y-4">
+              {editStatus === 'descoberto' && suggestedProfessionals.length > 0 && (
+                <div className="rounded-xl border border-[#DCEBE2] bg-[#F5FAF6] p-3">
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <p className="text-xs font-semibold text-[#1F5B3F]">Sugestões para este plantão</p>
+                    <span className="text-[10px] text-[#668273]">Sem conflito de horário</span>
+                  </div>
+                  <div className="space-y-2">
+                    {suggestedProfessionals.map((person) => {
+                      const hasPatientExperience = shifts.some((shift) =>
+                        shift.patient_id === editingShift.patient_id
+                        && shift.id !== editingShift.id
+                        && shift.status !== 'cancelado'
+                        && (shift.professional_id === person.id || shift.replacement_professional_id === person.id),
+                      );
+                      return (
+                        <div key={person.id} className="flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="text-xs font-medium text-[#39333A] truncate">{person.full_name}</p>
+                            <p className="text-[10px] text-[#89818A]">{hasPatientExperience ? 'Já atuou com este paciente' : 'Sem conflito identificado na escala'}</p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditProfId(person.id);
+                              setEditRepProfId('');
+                              setEditStatus('agendado');
+                            }}
+                            className="shrink-0 rounded-lg border border-[#B9D8C5] bg-white px-2.5 py-1.5 text-[10px] font-semibold text-[#1F5B3F] hover:bg-[#EAF5ED] cursor-pointer"
+                          >
+                            Selecionar
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-medium text-[#39333A] mb-1">
                   Profissional titular
