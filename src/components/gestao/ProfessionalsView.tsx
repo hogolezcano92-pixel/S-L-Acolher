@@ -205,6 +205,12 @@ export const ProfessionalsView: React.FC = () => {
           <div className="divide-y divide-[#EFE4E9]">
             {filtered.map((pr) => {
               const linkedPatients = assignments.filter((a) => a.professional_id === pr.id);
+              const professionalShifts = shifts.filter((shift) => shift.professional_id === pr.id || shift.replacement_professional_id === pr.id);
+              const professionalDocuments = documents.filter((doc) => doc.professional_id === pr.id && doc.category === 'documento_profissional');
+              const completedShifts = professionalShifts.filter((shift) => shift.status === 'concluido').length;
+              const absences = professionalShifts.filter((shift) => shift.status === 'falta').length;
+              const delays = professionalShifts.filter((shift) => (shift.delay_minutes ?? 0) > 0).length;
+              const isExpanded = expandedProfessionalId === pr.id;
               return (
                 <>
                 <div
