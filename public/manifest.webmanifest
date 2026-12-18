@@ -1,0 +1,20 @@
+{
+  "id": "/",
+  "name": "S&L Acolher — Cuidados",
+  "short_name": "S&L Acolher",
+  "description": "Plataforma de gestão e cuidados S&L Acolher.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FDF8FA",
+  "theme_color": "#D5005B",
+  "icons": [
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
