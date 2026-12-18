@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { FileDown, Filter } from 'lucide-react';
+import { Activity, AlertTriangle, CalendarCheck, Clock3, FileDown, Filter, UserX } from 'lucide-react';
 import {
   apiFetch,
   formatDateTimeBr,
@@ -65,6 +65,24 @@ export const ReportsView: React.FC = () => {
   useEffect(() => {
     loadFiltersAndReport();
   }, []);
+
+  const visibleShifts = includeAttendance ? report?.shifts ?? [] : [];
+  const visibleRecords = includeRecords ? report?.careRecords ?? [] : [];
+  const visibleVitals = includeRecords ? report?.vitalSigns ?? [] : [];
+  const visibleIncidents = includeIncidents ? report?.incidents ?? [] : [];
+  const shiftTotal = visibleShifts.length;
+  const completedShifts = visibleShifts.filter((shift) => shift.status === 'concluido').length;
+  const uncoveredShifts = visibleShifts.filter((shift) => shift.status === 'descoberto').length;
+  const missedShifts = visibleShifts.filter((shift) => shift.status === 'falta').length;
+  const delayedShifts = visibleShifts.filter((shift) => (shift.delay_minutes ?? 0) > 0).length;
+  const pendingCheckIns = visibleShifts.filter((shift) =>
+    ['agendado', 'em_andamento'].includes(shift.status) && !shift.check_in_at
+  ).length;
+  const averageDelay = delayedShifts
+    ? Math.round(visibleShifts.reduce((sum, shift) => sum + (shift.delay_minutes ?? 0), 0) / delayedShifts)
+    : 0;
+  const openIncidents = visibleIncidents.filter((incident) => incident.status !== 'resolvida').length;
+  const criticalIncidents = visibleIncidents.filter((incident) => incident.severity === 'critica').length;
 
   const handleExportPdf = () => {
     if (!report) return;
@@ -206,6 +224,45 @@ export const ReportsView: React.FC = () => {
 
       {report && (
         <div className="space-y-6">
+          <section className="space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-sm font-semibold text-[#39333A]">Resumo do período</h2>
+              <span className="text-[11px] text-[#89818A]">Indicadores dos filtros aplicados</span>
+            </div>
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              {includeAttendance && <>
+                <div className="rounded-2xl border border-[#EFE4E9] bg-white p-4">
+                  <div className="flex items-center gap-2 text-xs text-[#89818A]"><CalendarCheck className="h-4 w-4 text-[#D98BA7]" /> Plantões concluídos</div>
+                  <div className="mt-2 text-2xl font-bold tabular-nums text-[#39333A]">{completedShifts}<span className="ml-1 text-xs font-medium text-[#89818A]">/ {shiftTotal}</span></div>
+                </div>
+                <div className="rounded-2xl border border-[#EFE4E9] bg-white p-4">
+                  <div className="flex items-center gap-2 text-xs text-[#89818A]"><UserX className="h-4 w-4 text-[#D98BA7]" /> Faltas / descobertos</div>
+                  <div className="mt-2 text-2xl font-bold tabular-nums text-[#39333A]">{missedShifts + uncoveredShifts}</div>
+                  <div className="mt-1 text-[11px] text-[#89818A]">{missedShifts} falta(s) · {uncoveredShifts} sem cobertura</div>
+                </div>
+                <div className="rounded-2xl border border-[#EFE4E9] bg-white p-4">
+                  <div className="flex items-center gap-2 text-xs text-[#89818A]"><Clock3 className="h-4 w-4 text-[#D98BA7]" /> Atrasos registrados</div>
+                  <div className="mt-2 text-2xl font-bold tabular-nums text-[#39333A]">{delayedShifts}</div>
+                  <div className="mt-1 text-[11px] text-[#89818A]">Média: {averageDelay} min · {pendingCheckIns} check-in(s) pendente(s)</div>
+                </div>
+              </>}
+              {includeRecords && <div className="rounded-2xl border border-[#EFE4E9] bg-white p-4">
+                <div className="flex items-center gap-2 text-xs text-[#89818A]"><Activity className="h-4 w-4 text-[#D98BA7]" /> Registros e sinais vitais</div>
+                <div className="mt-2 text-2xl font-bold tabular-nums text-[#39333A]">{visibleRecords.length + visibleVitals.length}</div>
+                <div className="mt-1 text-[11px] text-[#89818A]">{visibleRecords.length} evolução(ões) · {visibleVitals.length} aferição(ões)</div>
+              </div>}
+              {includeIncidents && <div className="rounded-2xl border border-[#EFE4E9] bg-white p-4">
+                <div className="flex items-center gap-2 text-xs text-[#89818A]"><AlertTriangle className="h-4 w-4 text-[#D98BA7]" /> Ocorrências em aberto</div>
+                <div className="mt-2 text-2xl font-bold tabular-nums text-[#39333A]">{openIncidents}</div>
+                <div className="mt-1 text-[11px] text-[#89818A]">{criticalIncidents} crítica(s) · {visibleIncidents.length} no total</div>
+              </div>}
+            </div>
+          </section>
+          {includeAttendance && (
+            <div className="rounded-xl border border-[#EFE4E9] bg-[#FDF8FA] px-4 py-3 text-xs text-[#6F6870]">
+              <strong className="text-[#39333A]">Leitura dos indicadores:</strong> atrasos consideram somente plantões com minutos de atraso registrados; check-ins pendentes consideram plantões agendados ou em andamento sem entrada registrada. Plantões cancelados não entram no relatório.
+            </div>
+          )}
           {includeAttendance && (
             <div className="bg-white rounded-2xl border border-[#EFE4E9] overflow-hidden">
               <div className="px-5 py-3.5 border-b border-[#EFE4E9] font-display text-sm font-semibold text-[#39333A]">
