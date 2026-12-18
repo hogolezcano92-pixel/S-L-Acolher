@@ -506,7 +506,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       } else if (profile.role === "familiar") {
         const links = await rows("patient_family_links", `&family_member_id=eq.${enc(profile.familyMemberId!)}&can_view_care_records=eq.true`);
         const allowed = new Set(links.map(x => x.patient_id));
-        data = data.filter(x => allowed.has(x.patient_id));
+        data = data.filter(x => allowed.has(x.patient_id) && x.released_to_family === true);
       }
       if (patientFilter) data = data.filter(x => x.patient_id === patientFilter);
       const [patients, pros] = await Promise.all([rows("patients",""), rows("professionals","")]);
@@ -568,7 +568,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       } else if(profile.role==="familiar"){
         const links=await rows("patient_family_links",`&family_member_id=eq.${enc(profile.familyMemberId!)}&can_view_vital_signs=eq.true`);
         const allowed=new Set(links.map(x=>x.patient_id));
-        data=data.filter(x=>allowed.has(x.patient_id));
+        data=data.filter(x=>allowed.has(x.patient_id) && x.released_to_family === true);
       }
       if(patientFilter)data=data.filter(x=>x.patient_id===patientFilter);
       const [patients,pros]=await Promise.all([rows("patients",""),rows("professionals","")]);
@@ -610,7 +610,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         const allowed=new Set([...assignments,...assignedShifts].map(x=>x.patient_id));data=data.filter(x=>allowed.has(x.patient_id));
       }else if(profile.role==="familiar"){
         const links=await rows("patient_family_links",`&family_member_id=eq.${enc(profile.familyMemberId!)}&can_view_incidents=eq.true`);
-        const allowed=new Set(links.map(x=>x.patient_id));data=data.filter(x=>allowed.has(x.patient_id));
+        const allowed=new Set(links.map(x=>x.patient_id));data=data.filter(x=>allowed.has(x.patient_id) && x.released_to_family === true);
       }
       const [patients,pros]=await Promise.all([rows("patients",""),rows("professionals","")]);
       return res.status(200).json({incidents:data.map(x=>({...x,patient_name:patients.find(p=>p.id===x.patient_id)?.full_name??null,professional_name:pros.find(p=>p.id===x.professional_id)?.full_name??null}))});
