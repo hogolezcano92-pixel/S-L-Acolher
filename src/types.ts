@@ -156,6 +156,8 @@ export interface Shift {
   check_out_lng?: number | null;
   check_out_address?: string | null;
   check_out_location_note?: string | null;
+  attendance_professional_id?: string | null;
+  attendance_professional_name?: string | null;
   final_notes?: string | null;
   delay_minutes?: number;
   is_demo: number;
