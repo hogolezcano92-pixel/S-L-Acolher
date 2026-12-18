@@ -9,6 +9,9 @@ export const AttendanceMonitorView: React.FC = () => {
     'todos' | 'em_andamento' | 'pendentes' | 'atrasos' | 'faltas'
   >('todos');
   const [loading, setLoading] = useState(true);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
 
   const load = async () => {
     setLoading(true);
@@ -26,21 +29,22 @@ export const AttendanceMonitorView: React.FC = () => {
 
   const nowMs = Date.now();
   const filtered = shifts.filter((s) => {
-    if (filter === 'em_andamento') return Boolean(s.check_in_at && !s.check_out_at);
+    if (s.status === 'cancelado') return false;
+    if (filter === 'em_andamento' && !Boolean(s.check_in_at && !s.check_out_at)) return false;
     if (filter === 'pendentes') {
-      const pendingIn =
-        s.status === 'agendado' &&
-        s.professional_id &&
-        new Date(s.start_at).getTime() <= nowMs &&
-        !s.check_in_at;
-      const pendingOut =
-        Boolean(s.check_in_at && !s.check_out_at) &&
-        new Date(s.end_at).getTime() <= nowMs;
-      return pendingIn || pendingOut;
+      const pendingIn = s.status === 'agendado' && Boolean(s.professional_id) && new Date(s.start_at).getTime() <= nowMs && !s.check_in_at;
+      const pendingOut = Boolean(s.check_in_at && !s.check_out_at) && new Date(s.end_at).getTime() <= nowMs;
+      if (!pendingIn && !pendingOut) return false;
     }
-    if (filter === 'atrasos') return (s.delay_minutes ?? 0) > 15;
-    if (filter === 'faltas') return s.status === 'falta';
-    return s.status !== 'cancelado';
+    if (filter === 'atrasos' && (s.delay_minutes ?? 0) <= 15) return false;
+    if (filter === 'faltas' && s.status !== 'falta') return false;
+    const query = searchTerm.trim().toLocaleLowerCase('pt-BR');
+    if (query && ![s.patient_name, s.professional_name, s.replacement_name].some((value) => (value || '').toLocaleLowerCase('pt-BR').includes(query))) return false;
+    const shiftDate = new Date(s.start_at);
+    const day = [shiftDate.getFullYear(), String(shiftDate.getMonth()+1).padStart(2,'0'), String(shiftDate.getDate()).padStart(2,'0')].join('-');
+    if (startDate && day < startDate) return false;
+    if (endDate && day > endDate) return false;
+    return true;
   });
 
   return (
@@ -87,6 +91,12 @@ export const AttendanceMonitorView: React.FC = () => {
             {label}
           </button>
         ))}
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <input type="search" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Pesquisar paciente ou profissional..." aria-label="Pesquisar paciente ou profissional" className="w-full rounded-xl border border-[#EFE4E9] bg-white px-3.5 py-2.5 text-sm text-[#39333A] focus:border-[#D98BA7] focus:outline-none" />
+        <label className="text-xs text-[#89818A]">De<input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="mt-1 block w-full rounded-xl border border-[#EFE4E9] bg-white px-3 py-2 text-sm text-[#39333A]" /></label>
+        <label className="text-xs text-[#89818A]">Até<input type="date" min={startDate || undefined} value={endDate} onChange={(e) => setEndDate(e.target.value)} className="mt-1 block w-full rounded-xl border border-[#EFE4E9] bg-white px-3 py-2 text-sm text-[#39333A]" /></label>
       </div>
 
       <div className="bg-white rounded-2xl border border-[#EFE4E9] overflow-hidden">
