@@ -1,6 +1,6 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import type { CareRecord, Incident, Patient, Shift, VitalSign } from '../types.ts';
+import type { CareRecord, DocumentItem, Handover, Incident, Patient, Shift, VitalSign } from '../types.ts';
 import { formatDateTimeBr, recordTypeLabel, shiftStatusLabel } from './api.ts';
 
 interface ReportExportInput {
@@ -207,6 +207,87 @@ export function createPatientCareReportPdf(input: PatientCareReportInput): Blob 
     doc.setTextColor(137, 129, 138);
     doc.text('Documento confidencial — acesso conforme permissões da S&L Acolher', 14, 289);
     doc.text(`Página ${page} de ${pageCount}`, 196, 289, { align: 'right' });
+  }
+  return doc.output('blob');
+}
+
+
+interface CompletePatientRecordPdfInput {
+  patient: Patient;
+  careRecords: CareRecord[];
+  vitalSigns: VitalSign[];
+  shifts: Shift[];
+  incidents: Incident[];
+  handovers: Handover[];
+  documents: DocumentItem[];
+}
+
+export function createCompletePatientRecordPdf(input: CompletePatientRecordPdfInput): Blob {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const p = input.patient;
+  const value = (v: unknown) => typeof v === 'string' && v.trim() ? v.trim() : 'Não informado';
+  const date = (v: string | null | undefined) => v ? formatDateTimeBr(v) : '—';
+  doc.setFillColor(253, 248, 250);
+  doc.rect(0, 0, 210, 34, 'F');
+  doc.setDrawColor(217, 139, 167);
+  doc.line(14, 34, 196, 34);
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(16); doc.setTextColor(57, 51, 58);
+  doc.text('S&L ACOLHER — Prontuário completo', 14, 15);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(110, 102, 111);
+  doc.text(`Paciente: ${p.full_name}`, 14, 22);
+  doc.text(`Emitido em ${new Date().toLocaleString('pt-BR')}`, 14, 28);
+  let y = 42;
+  const sectionTitle = (title: string) => {
+    if (y > 265) { doc.addPage(); y = 18; }
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor(57, 51, 58);
+    doc.text(title, 14, y); y += 2;
+  };
+  const table = (head: string[], body: string[][]) => {
+    autoTable(doc, {
+      startY: y + 1, margin: { left: 14, right: 14 },
+      styles: { fontSize: 7.5, cellPadding: 2, overflow: 'linebreak', textColor: [57, 51, 58] },
+      headStyles: { fillColor: [247, 232, 238], textColor: [57, 51, 58], fontStyle: 'bold' },
+      head: [head], body: body.length ? body : [['Nenhum registro encontrado.', ...head.slice(1).map(() => '')]],
+    });
+    y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 7;
+  };
+  sectionTitle('1. Identificação e contatos');
+  table(['Campo', 'Informação'], [
+    ['Nome completo', value(p.full_name)], ['Nascimento', value(p.birth_date)], ['Sexo', value(p.sex)],
+    ['CPF', value(p.cpf_masked)], ['Telefone', value(p.phone)], ['Endereço', value(p.address)],
+    ['Cidade / UF', value(p.city_state)], ['Contato de emergência', value(p.emergency_contact)],
+    ['Telefone de emergência', value(p.emergency_phone)], ['Responsável médico', value(p.physician_name)],
+    ['Telefone médico', value(p.physician_phone)],
+  ]);
+  sectionTitle('2. Histórico e perfil clínico');
+  table(['Informação', 'Dados registrados'], [
+    ['Tipo sanguíneo', value(p.blood_type)], ['Alergias', value(p.allergies)],
+    ['Diagnósticos', value(p.diagnoses)], ['Comorbidades', value(p.comorbidities)],
+    ['Cirurgias', value(p.surgeries)], ['Internações', value(p.hospitalizations)],
+    ['Medicamentos e horários', value(p.medications)], ['Mobilidade', value(p.mobility)],
+    ['Dependência funcional', value(p.functional_dependency)], ['Risco de queda', value(p.fall_risk)],
+    ['Alimentação / dieta', value(p.diet)], ['Deglutição', value(p.swallowing)],
+    ['Pele / feridas', value(p.skin_wounds)], ['Dispositivos assistivos', value(p.assistive_devices)],
+    ['Cuidados especiais', value(p.special_care)], ['Objetivos de cuidado', value(p.care_goals)],
+    ['Informações clínicas adicionais', value(p.clinical_notes)], ['Plano de cuidados e rotina', value(p.care_plan)],
+  ]);
+  sectionTitle(`3. Evoluções e registros (${input.careRecords.length})`);
+  table(['Data/Hora', 'Profissional', 'Tipo', 'Registro'], input.careRecords.map(r => [date(r.created_at), value(r.professional_name), recordTypeLabel(r.record_type), `${r.title}: ${r.content}`]));
+  sectionTitle(`4. Sinais vitais (${input.vitalSigns.length})`);
+  table(['Data/Hora', 'Profissional', 'PA', 'FC', 'Temp.', 'SpO₂', 'FR', 'Glicemia', 'Observações'], input.vitalSigns.map(v => [date(v.created_at), value(v.professional_name), value(v.blood_pressure), v.heart_rate != null ? `${v.heart_rate} bpm` : '—', v.temperature != null ? `${v.temperature} °C` : '—', v.oxygen_saturation != null ? `${v.oxygen_saturation}%` : '—', v.respiratory_rate != null ? `${v.respiratory_rate} irpm` : '—', v.capillary_glucose != null ? `${v.capillary_glucose} mg/dL` : '—', value(v.notes)]));
+  sectionTitle(`5. Plantões e frequência (${input.shifts.length})`);
+  table(['Período', 'Profissional', 'Entrada', 'Saída', 'Status', 'Observações'], input.shifts.map(s => [`${date(s.start_at)} / ${date(s.end_at)}`, value(s.replacement_name || s.professional_name), date(s.check_in_at), date(s.check_out_at), shiftStatusLabel(s.status), value(s.final_notes || s.notes)]));
+  sectionTitle(`6. Ocorrências (${input.incidents.length})`);
+  table(['Data/Hora', 'Gravidade', 'Descrição', 'Conduta', 'Status'], input.incidents.map(i => [date(i.created_at), i.severity, `${i.title}: ${i.description}`, value(i.action_taken || i.resolution_notes), i.status]));
+  sectionTitle(`7. Passagens de plantão (${input.handovers.length})`);
+  table(['Data/Hora', 'Profissional', 'Resumo', 'Pendências', 'Alertas'], input.handovers.map(h => [date(h.created_at), value(h.from_professional_name), h.summary, value(h.pending_tasks), value(h.medication_alerts)]));
+  sectionTitle(`8. Documentos vinculados (${input.documents.length})`);
+  table(['Data', 'Documento', 'Categoria', 'Descrição'], input.documents.map(d => [date(d.created_at), d.title, d.category, value(d.description)]));
+  const pages = doc.getNumberOfPages();
+  for (let page = 1; page <= pages; page += 1) {
+    doc.setPage(page); doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(137, 129, 138);
+    doc.text('Documento confidencial — acesso restrito conforme permissões da S&L Acolher', 14, 289);
+    doc.text(`Página ${page} de ${pages}`, 196, 289, { align: 'right' });
   }
   return doc.output('blob');
 }
