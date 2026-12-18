@@ -47,7 +47,7 @@ export default async function handler(
     }
 
     const now = new Date().toISOString();
-    await adminRest("patients?id=eq." + encodeURIComponent(id), {
+    await adminRest("patients?id=eq." + encodeURIComponent(id) + "&deleted_at=is.null", {
       method: "PATCH",
       headers: { Prefer: "return=minimal" },
       body: JSON.stringify({
@@ -87,7 +87,7 @@ export default async function handler(
     });
 
     const rows = await adminRest<Array<Record<string, unknown>>>(
-      "patients?select=*&id=eq." + encodeURIComponent(id) + "&limit=1",
+      "patients?select=*&id=eq." + encodeURIComponent(id) + "&deleted_at=is.null&limit=1",
     );
     if (!rows[0]) {
       response.status(404).json({ error: "Paciente não encontrado." });
