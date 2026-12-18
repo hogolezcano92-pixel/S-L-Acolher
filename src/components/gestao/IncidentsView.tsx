@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Eye, EyeOff, Plus, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Plus, X } from 'lucide-react';
 import { apiFetch, formatDateTimeBr } from '../../lib/api.ts';
 import type { Incident, Patient } from '../../types.ts';
 
@@ -19,7 +19,6 @@ export const IncidentsView: React.FC = () => {
   const [resolving, setResolving] = useState<Incident | null>(null);
   const [resStatus, setResStatus] = useState<'aberta' | 'em_analise' | 'resolvida'>('resolvida');
   const [resNotes, setResNotes] = useState('');
-  const [resRelease, setResRelease] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'todos' | 'aberta' | 'em_analise' | 'resolvida'>('todos');
   const [severityFilter, setSeverityFilter] = useState<'todas' | 'baixa' | 'media' | 'alta' | 'critica'>('todas');
@@ -84,7 +83,6 @@ export const IncidentsView: React.FC = () => {
         body: JSON.stringify({
           status: resStatus,
           resolutionNotes: resNotes,
-          releasedToFamily: resRelease,
         }),
       });
       setResolving(null);
@@ -178,26 +176,13 @@ export const IncidentsView: React.FC = () => {
                       ? 'Em análise'
                       : 'Aberta'}
                 </span>
-                <span className="text-xs text-[#89818A] flex items-center gap-1">
-                  {inc.released_to_family ? (
-                    <>
-                      <Eye className="w-3.5 h-3.5 text-[#1F5B3F]" />
-                      Visível à família
-                    </>
-                  ) : (
-                    <>
-                      <EyeOff className="w-3.5 h-3.5" />
-                      Interna
-                    </>
-                  )}
-                </span>
+                <span className="text-xs text-[#1F5B3F]">Acesso automático após finalização</span>
                 <button
                   type="button"
                   onClick={() => {
                     setResolving(inc);
                     setResStatus(inc.status);
                     setResNotes(inc.resolution_notes || '');
-                    setResRelease(Boolean(inc.released_to_family));
                   }}
                   className="rounded-xl border border-[#EFE4E9] bg-white hover:bg-[#FDF8FA] px-3 py-1.5 text-xs font-medium text-[#39333A] cursor-pointer"
                 >
@@ -343,15 +328,6 @@ export const IncidentsView: React.FC = () => {
                   className="w-full rounded-xl border border-[#EFE4E9] px-3.5 py-2 text-sm"
                 />
               </div>
-              <label className="flex items-center gap-2 text-xs text-[#39333A] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={resRelease}
-                  onChange={(e) => setResRelease(e.target.checked)}
-                  className="accent-[#D98BA7] w-4 h-4"
-                />
-                <span>Disponibilizar ocorrência no Portal da Família</span>
-              </label>
               <div className="flex justify-end gap-3 pt-3 border-t border-[#EFE4E9]">
                 <button
                   type="button"
