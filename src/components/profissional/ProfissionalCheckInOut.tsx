@@ -438,6 +438,35 @@ export const ProfissionalCheckInOut: React.FC<ProfissionalCheckInOutProps> = ({
         </form>
       )}
 
+      {/* Histórico de plantões já registrados, inclusive quando executados por substituto */}
+      {shifts.some((s) => s.check_in_at || s.check_out_at) && (
+        <section className="space-y-3">
+          <h2 className="font-display text-lg font-semibold text-[#39333A]">Registros de presença</h2>
+          {shifts
+            .filter((s) => Boolean(s.check_in_at || s.check_out_at))
+            .sort((a, b) => new Date(b.check_in_at || b.start_at).getTime() - new Date(a.check_in_at || a.start_at).getTime())
+            .map((s) => (
+              <div key={s.id} className="rounded-xl border border-[#EFE4E9] bg-white p-4 space-y-1">
+                <div className="text-sm font-semibold text-[#39333A]">{s.patient_name}</div>
+                <div className="text-xs text-[#89818A] tabular-nums">
+                  Previsto: {formatDateTimeBr(s.start_at)} até {formatDateTimeBr(s.end_at)}
+                </div>
+                <div className="text-xs text-[#1F5B3F] tabular-nums">
+                  Check-in: {formatDateTimeBr(s.check_in_at)} · Check-out: {formatDateTimeBr(s.check_out_at)}
+                </div>
+                <div className="text-xs text-[#89818A]">
+                  Registrado por: {s.attendance_professional_name || 'Profissional não identificado'}
+                  {s.attendance_professional_id === s.replacement_professional_id
+                    ? ' · Substituto'
+                    : s.attendance_professional_id === s.professional_id
+                      ? ' · Titular'
+                      : ''}
+                </div>
+              </div>
+            ))}
+        </section>
+      )}
+
       {/* List of actionable shifts */}
       <div className="space-y-3">
         {actionableShifts.length === 0 ? (
@@ -468,6 +497,21 @@ export const ProfissionalCheckInOut: React.FC<ProfissionalCheckInOutProps> = ({
                   {checkedIn && (
                     <div className="text-xs text-[#1F5B3F] font-medium tabular-nums">
                       Entrada registrada: {formatDateTimeBr(s.check_in_at)}
+                    </div>
+                  )}
+                  {checkedOut && (
+                    <div className="text-xs text-[#1F5B3F] font-medium tabular-nums">
+                      Saída registrada: {formatDateTimeBr(s.check_out_at)}
+                    </div>
+                  )}
+                  {s.attendance_professional_name && (
+                    <div className="text-xs text-[#89818A]">
+                      Plantão executado por: {s.attendance_professional_name}
+                      {s.attendance_professional_id === s.replacement_professional_id
+                        ? ' · Substituto'
+                        : s.attendance_professional_id === s.professional_id
+                          ? ' · Titular'
+                          : ''}
                     </div>
                   )}
                 </div>
