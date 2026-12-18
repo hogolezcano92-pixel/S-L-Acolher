@@ -12,6 +12,7 @@ export type ApiProfile = {
   familyMemberId?: string | null;
   familyStatus?: "ativo" | "suspenso" | null;
   photoUrl?: string | null;
+  isPrimaryAdmin: boolean;
 };
 
 export function supabaseConfig() {
@@ -65,8 +66,9 @@ export async function loadApiProfile(profileId: string): Promise<ApiProfile | nu
     status: "ativo" | "inativo";
     phone: string | null;
     photo_path: string | null;
+    is_primary_admin: boolean;
   }>>(
-    `profiles?select=id,email,full_name,role,status,phone,photo_path&id=eq.${encodeURIComponent(profileId)}&limit=1`,
+    `profiles?select=id,email,full_name,role,status,phone,photo_path,is_primary_admin&id=eq.${encodeURIComponent(profileId)}&limit=1`,
   );
   const row = rows[0];
   if (!row || row.status !== "ativo") return null;
@@ -79,6 +81,7 @@ export async function loadApiProfile(profileId: string): Promise<ApiProfile | nu
     status: row.status,
     phone: row.phone,
     photoUrl: row.photo_path ? await createPhotoSignedUrl(row.photo_path) : null,
+    isPrimaryAdmin: row.is_primary_admin === true,
   };
 
   if (row.role === "profissional") {
@@ -134,6 +137,8 @@ export async function createAuthUser(input: {
   fullName: string;
   phone?: string;
   role: UserRole;
+  emailConfirmed?: boolean;
+  initialStatus?: "ativo" | "inativo";
 }) {
   const { url, serviceKey } = supabaseConfig();
   const response = await fetch(`${url}/auth/v1/admin/users`, {
@@ -146,7 +151,7 @@ export async function createAuthUser(input: {
     body: JSON.stringify({
       email: input.email,
       password: input.password,
-      email_confirm: true,
+      email_confirm: input.emailConfirmed ?? true,
       user_metadata: { full_name: input.fullName, phone: input.phone ?? null },
       app_metadata: { role: input.role },
     }),
@@ -162,15 +167,15 @@ export async function createAuthUser(input: {
 
   // O trigger de auth.users pode executar antes de app_metadata.role estar
   // disponível. O servidor confirma o papel no perfil público após criar a conta.
-  const profiles = await adminRest<Array<{ id: string; role: UserRole }>>(
-    `profiles?id=eq.${encodeURIComponent(data.id)}&select=id,role`,
+  const profiles = await adminRest<Array<{ id: string; role: UserRole; status: "ativo" | "inativo" }>>(
+    `profiles?id=eq.${encodeURIComponent(data.id)}&select=id,role,status`,
     {
       method: "PATCH",
       headers: { Prefer: "return=representation" },
-      body: JSON.stringify({ role: input.role, updated_at: new Date().toISOString() }),
+      body: JSON.stringify({ role: input.role, ...(input.initialStatus ? { status: input.initialStatus } : {}), updated_at: new Date().toISOString() }),
     },
   );
-  if (!profiles[0] || profiles[0].role !== input.role) {
+  if (!profiles[0] || profiles[0].role !== input.role || (input.initialStatus && profiles[0].status !== input.initialStatus)) {
     throw new Error("A conta foi criada, mas o perfil não recebeu o tipo de acesso correto. A Gestão deve verificar o cadastro antes do primeiro login.");
   }
 
