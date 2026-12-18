@@ -293,7 +293,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           </div>
         </header>
 
-        <main className="sl-main-content flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
+        <main className={`sl-main-content flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto ${profile.role === 'gestao' ? 'sl-management-intro' : ''}`}>
           {children}
         </main>
       </div>
