@@ -78,6 +78,7 @@ const FAMILIAR_NAV: NavItem[] = [
 export default function App() {
   const [profile, setProfile] = useState<AuthProfile | null>(null);
   const [activeTab, setActiveTab] = useState<string>('dashboard');
+  const [navigationHistory, setNavigationHistory] = useState<string[]>([]);
   const [redirectNotice, setRedirectNotice] = useState<string | null>(null);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
 
@@ -97,13 +98,28 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [profile]);
 
+  const handleNavigate = (nextTab: string) => {
+    if (nextTab === activeTab) return;
+    setNavigationHistory((previous) => [...previous, activeTab]);
+    setActiveTab(nextTab);
+  };
+
+  const handleBack = () => {
+    const previousTab = navigationHistory[navigationHistory.length - 1];
+    const fallbackTab = profile?.role === 'familiar' ? 'home' : 'dashboard';
+    setNavigationHistory((previous) => previous.slice(0, -1));
+    setActiveTab(previousTab ?? fallbackTab);
+  };
+
   const handleAuthenticated = (nextProfile: AuthProfile, notice: string | null) => {
+    setNavigationHistory([]);
     setProfile(nextProfile);
     setRedirectNotice(notice);
     setActiveTab(nextProfile.role === 'familiar' ? 'home' : 'dashboard');
   };
 
   const handleLogout = () => {
+    setNavigationHistory([]);
     setSessionToken(null);
     setProfile(null);
     setNotifications([]);
@@ -148,7 +164,7 @@ export default function App() {
         : isAnnouncement ? 'documents'
         : 'dashboard';
     }
-    setActiveTab(destination);
+    handleNavigate(destination);
   };
 
   const handleMarkRead = async (id: string) => {
@@ -179,7 +195,9 @@ export default function App() {
       profile={profile}
       navItems={navItems}
       activeTab={activeTab}
-      onSelectTab={setActiveTab}
+      onSelectTab={handleNavigate}
+      onBack={handleBack}
+      showBackButton={navigationHistory.length > 0 || activeTab !== (profile.role === 'familiar' ? 'home' : 'dashboard')}
       notifications={notifications}
       onMarkRead={handleMarkRead}
       onMarkAllRead={handleMarkAllRead}
@@ -201,7 +219,7 @@ export default function App() {
 
       {profile.role === 'gestao' && (
         <>
-          {activeTab === 'dashboard' && <GestaoDashboard onNavigate={setActiveTab} />}
+          {activeTab === 'dashboard' && <GestaoDashboard onNavigate={handleNavigate} />}
           {activeTab === 'patients' && <PatientsView />}
           {activeTab === 'professionals' && <ProfessionalsView />}
           {activeTab === 'family' && <FamilyView />}
@@ -220,7 +238,7 @@ export default function App() {
         <ProfissionalPortal
           profile={profile}
           activeTab={activeTab}
-          onNavigate={setActiveTab}
+          onNavigate={handleNavigate}
         />
       )}
 
