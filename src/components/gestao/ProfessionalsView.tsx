@@ -206,6 +206,7 @@ export const ProfessionalsView: React.FC = () => {
             {filtered.map((pr) => {
               const linkedPatients = assignments.filter((a) => a.professional_id === pr.id);
               return (
+                <>
                 <div
                   key={pr.id}
                   className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-[#FDF8FA]/60"
@@ -310,6 +311,7 @@ export const ProfessionalsView: React.FC = () => {
                     <div className="text-[11px] text-[#89818A] flex items-center gap-1.5"><AlertCircle className="w-3.5 h-3.5" /> Indicadores baseados apenas nos registros existentes; ausência de registro não é considerada falta. Exibindo até 12 plantões mais recentes.</div>
                   </div>
                 )}
+                </>
               );
             })}
           </div>
