@@ -85,7 +85,7 @@ async function scanUncoveredShiftAlerts(manager: ApiProfile) {
   // O lembrete é enviado uma única vez; a confirmação é registrada pelo próprio profissional.
   const professionalById = new Map(professionals.map(item => [item.id, item]));
   for (const shift of shifts) {
-    if (shift.is_demo || shift.status !== "agendado" || shift.professional_confirmed_at || shift.professional_confirmation_requested_at) continue;
+    if (shift.is_demo || !["agendado", "substituido"].includes(shift.status) || shift.professional_confirmed_at || shift.professional_confirmation_requested_at) continue;
     const start = new Date(shift.start_at);
     if (start <= now || start.getTime() > now.getTime() + 24 * 60 * 60 * 1000) continue;
     const assignedId = shift.replacement_professional_id || shift.professional_id;
@@ -125,7 +125,7 @@ async function scanUncoveredShiftAlerts(manager: ApiProfile) {
   // Alertas de pontualidade: tolerância operacional de 15 minutos para check-in.
   // Não altera o plantão nem presume falta; apenas solicita conferência da Gestão.
   for (const shift of shifts) {
-    if (shift.is_demo === true || shift.status !== "agendado") continue;
+    if (shift.is_demo === true || !["agendado", "substituido"].includes(shift.status)) continue;
     const assignedId = shift.replacement_professional_id || shift.professional_id;
     if (!assignedId) continue;
     const assignedProfessional = professionalById.get(assignedId);
@@ -642,9 +642,9 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       const shiftId = clean(body.shiftId), reason = clean(body.reason);
       if (!shiftId || !reason || reason.length < 5) return fail(res, 400, "Informe o plantão e descreva o motivo da impossibilidade.");
       if (reason.length > 1000) return fail(res, 400, "O motivo deve ter até 1.000 caracteres.");
-      const shift = (await rows("shifts", `&id=eq.${enc(shiftId)}&professional_id=eq.${enc(profile.professionalId)}&limit=1`))[0];
+      const shift = (await rows("shifts", `&id=eq.${enc(shiftId)}&or=(replacement_professional_id.eq.${enc(profile.professionalId)},and(replacement_professional_id.is.null,professional_id.eq.${enc(profile.professionalId)}))&limit=1`))[0];
       if (!shift) return fail(res, 404, "Plantão não encontrado ou não atribuído a você.");
-      if (shift.status !== "agendado") return fail(res, 409, "A solicitação só pode ser feita para plantões agendados, antes do check-in.");
+      if (!["agendado", "substituido"].includes(shift.status)) return fail(res, 409, "A solicitação só pode ser feita para plantões agendados, antes do check-in.");
       const attendance = await rows("shift_attendance", `&shift_id=eq.${enc(shiftId)}&check_in_at=not.is.null&limit=1`);
       if (attendance.length) return fail(res, 409, "Este plantão já possui check-in registrado.");
       const pending = await rows("shift_absence_requests", `&shift_id=eq.${enc(shiftId)}&status=eq.pendente&limit=1`);
@@ -672,7 +672,8 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       const shift = (await rows("shifts", `&id=eq.${enc(request.shift_id)}&limit=1`))[0];
       if (!shift) return fail(res, 404, "Plantão não encontrado.");
       if (decision === "aprovada") {
-        if (shift.professional_id !== request.professional_id || shift.status !== "agendado") return fail(res, 409, "O plantão foi alterado ou já não está agendado. Atualize a escala antes de analisar.");
+        const activeProfessionalId = shift.replacement_professional_id || shift.professional_id;
+        if (activeProfessionalId !== request.professional_id || !["agendado", "substituido"].includes(shift.status)) return fail(res, 409, "O plantão foi alterado ou já não está agendado para este profissional. Atualize a escala antes de analisar.");
         const attendance = await rows("shift_attendance", `&shift_id=eq.${enc(shift.id)}&check_in_at=not.is.null&limit=1`);
         if (attendance.length) return fail(res, 409, "Não é possível liberar um plantão que já possui check-in.");
         await adminRest(`shifts?id=eq.${enc(shift.id)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
@@ -814,7 +815,10 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       const status = String(requestedStatus);
       await adminRest(`shifts?id=eq.${enc(id)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
         professional_id: professionalId, replacement_professional_id: replacementId, start_at: startAt, end_at: endAt,
-        status, notes: body.notes !== undefined ? clean(body.notes) : existing.notes, updated_at: iso(),
+        status, notes: body.notes !== undefined ? clean(body.notes) : existing.notes,
+        professional_confirmed_at: activeProf !== (existing.replacement_professional_id || existing.professional_id) ? null : existing.professional_confirmed_at ?? null,
+        professional_confirmation_requested_at: activeProf !== (existing.replacement_professional_id || existing.professional_id) ? null : existing.professional_confirmation_requested_at ?? null,
+        updated_at: iso(),
       }) });
       if (activeProf) await adminRest("professional_patient_assignments?on_conflict=professional_id,patient_id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({
         professional_id: activeProf, patient_id: existing.patient_id, is_primary: false, active: true, updated_at: iso(),
