@@ -631,7 +631,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       let shifts: Row[] = [];
       if (profile.role === "gestao") shifts = await rows("shifts", "&order=start_at.asc");
       else if (profile.role === "profissional") {
-        shifts = await rows("shifts", `&or=(professional_id.eq.${enc(profile.professionalId!)},replacement_professional_id.eq.${enc(profile.professionalId!)})&status=neq.cancelado&order=start_at.asc`);
+        shifts = await rows("shifts", `&or=(replacement_professional_id.eq.${enc(profile.professionalId!)},and(replacement_professional_id.is.null,professional_id.eq.${enc(profile.professionalId!)}))&status=neq.cancelado&order=start_at.asc`);
       } else {
         const ids = await familyPatientIds(profile.familyMemberId!);
         if (ids.length) shifts = await rows("shifts", `&patient_id=in.(${ids.map(enc).join(",")})&status=neq.cancelado&order=start_at.asc`);
@@ -681,7 +681,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     const confirmShift = route.match(/^\/shifts\/([^/]+)\/confirm$/);
     if (confirmShift && method === "PATCH") {
       if (profile.role !== "profissional" || !profile.professionalId) return fail(res, 403, "Somente o profissional escalado pode confirmar presença.");
-      const shift = (await rows("shifts", `&id=eq.${enc(confirmShift[1]!)}&limit=1`))[0];
+      const shift = (await rows("shifts", `&id=eq.${enc(confirmShift[1]!)}&or=(replacement_professional_id.eq.${enc(profile.professionalId)},and(replacement_professional_id.is.null,professional_id.eq.${enc(profile.professionalId)}))&limit=1`))[0];
       if (!shift || shift.status !== "agendado" || new Date(shift.start_at) <= new Date()) return fail(res, 404, "Plantão futuro agendado não encontrado.");
       if (shift.professional_id !== profile.professionalId && shift.replacement_professional_id !== profile.professionalId) return fail(res, 403, "Este plantão não pertence à sua escala.");
       const confirmedAt = iso();
@@ -771,7 +771,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       if (profile.role !== "profissional" || !profile.professionalId) return fail(res, 403, "Somente profissionais podem registrar check-in.");
       const shiftId = clean(body.shiftId);
       if (!shiftId) return fail(res, 400, "Plantão não especificado.");
-      const shift = (await rows("shifts", `&id=eq.${enc(shiftId)}&or=(professional_id.eq.${enc(profile.professionalId)},replacement_professional_id.eq.${enc(profile.professionalId)})&limit=1`))[0];
+      const shift = (await rows("shifts", `&id=eq.${enc(shiftId)}&or=(replacement_professional_id.eq.${enc(profile.professionalId)},and(replacement_professional_id.is.null,professional_id.eq.${enc(profile.professionalId)}))&limit=1`))[0];
       if (!shift) return fail(res, 404, "Plantão não encontrado ou não atribuído a você.");
       if (["cancelado","concluido","falta"].includes(shift.status)) return fail(res, 400, "Este plantão não permite novo check-in.");
       const existing = (await rows("shift_attendance", `&shift_id=eq.${enc(shiftId)}&limit=1`))[0];
@@ -846,7 +846,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       } else if (profile.role === "familiar") {
         const links = await rows("patient_family_links", `&family_member_id=eq.${enc(profile.familyMemberId!)}`);
         const allowed = new Set(links.map(x => x.patient_id));
-        data = data.filter(x => allowed.has(x.patient_id) && x.is_finalized === true);
+        data = data.filter(x => allowed.has(x.patient_id));
       }
       if (patientFilter) data = data.filter(x => x.patient_id === patientFilter);
       const [patients, pros] = await Promise.all([rows("patients",""), rows("professionals","")]);
@@ -909,7 +909,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       } else if(profile.role==="familiar"){
         const links=await rows("patient_family_links",`&family_member_id=eq.${enc(profile.familyMemberId!)}`);
         const allowed=new Set(links.map(x=>x.patient_id));
-        data=data.filter(x=>allowed.has(x.patient_id) && x.is_finalized === true);
+        data=data.filter(x=>allowed.has(x.patient_id));
       }
       if(patientFilter)data=data.filter(x=>x.patient_id===patientFilter);
       const [patients,pros]=await Promise.all([rows("patients",""),rows("professionals","")]);
@@ -1094,7 +1094,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       if(profile.role==="familiar"&&doc.released_to_family){
         if(doc.category==="comunicado")allowed=true;
         else if(doc.patient_id){
-          const links=await rows("patient_family_links",`&family_member_id=eq.${enc(profile.familyMemberId!)}&patient_id=eq.${enc(doc.patient_id)}&can_view_documents=eq.true&limit=1`);
+          const links=await rows("patient_family_links",`&family_member_id=eq.${enc(profile.familyMemberId!)}&patient_id=eq.${enc(doc.patient_id)}&limit=1`);
           allowed=links.length>0;
         }
       }
@@ -1121,7 +1121,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
           if(profile.professionalId&&await professionalCanPatient(profile.professionalId,doc.patient_id)&&!data.some(x=>x.id===doc.id))data.push(doc);
         }
       }else if(profile.role==="familiar"){
-        const links=await rows("patient_family_links",`&family_member_id=eq.${enc(profile.familyMemberId!)}&can_view_documents=eq.true`);
+        const links=await rows("patient_family_links",`&family_member_id=eq.${enc(profile.familyMemberId!)}`);
         const allowed=new Set(links.map(x=>x.patient_id));
         data=data.filter(x=>x.released_to_family&&(x.category==="comunicado"||allowed.has(x.patient_id)));
       }
@@ -1158,7 +1158,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       const now=iso(),id=crypto.randomUUID();
       const document={id,patient_id:patientId,professional_id:professionalId??(profile.role==="profissional"?profile.professionalId:null),
         uploaded_by_profile_id:profile.id,category,title,description:clean(body.description),file_name:fileName,mime_type:mimeType,
-        file_size:fileSize,storage_path:storagePath,expiration_date:expirationDate||null,released_to_family:body.releasedToFamily===true,is_demo:false,created_at:now,updated_at:now};
+        file_size:fileSize,storage_path:storagePath,expiration_date:expirationDate||null,released_to_family:profile.role==="gestao"&&body.releasedToFamily===true,is_demo:false,created_at:now,updated_at:now};
       await adminRest("documents",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify(document)});
       await audit(profile,"DOCUMENT_UPLOADED","documents",id,title);
       if (profile.role === "gestao") {
