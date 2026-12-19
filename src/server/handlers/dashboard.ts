@@ -56,8 +56,13 @@ export default async function handler(
     }
 
     const now = new Date();
-    const todayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString();
-    const tomorrowStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)).toISOString();
+    // São Paulo permanece em UTC-3; os limites abaixo representam meia-noite local.
+    const localDate = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit",
+    }).format(now);
+    const [localYear, localMonth, localDay] = localDate.split("-").map(Number);
+    const todayStart = new Date(Date.UTC(localYear, localMonth - 1, localDay, 3)).toISOString();
+    const tomorrowStart = new Date(Date.UTC(localYear, localMonth - 1, localDay + 1, 3)).toISOString();
     const nowIso = now.toISOString();
 
     const [
@@ -74,22 +79,22 @@ export default async function handler(
       expiringProfessionalDocuments,
       recentlyCompletedShifts,
     ] = await Promise.all([
-      adminRest<PatientRow[]>("patients?select=id,full_name&status=eq.ativo"),
-      adminRest<ProfessionalRow[]>("professionals?select=id&status=eq.ativo"),
-      adminRest<ShiftRow[]>(`shifts?select=id&and=(start_at.gte.${todayStart},start_at.lt.${tomorrowStart})&status=neq.cancelado`),
-      adminRest<ShiftRow[]>("shifts?select=id&status=eq.em_andamento"),
-      adminRest<ShiftRow[]>("shifts?select=id&or=(status.eq.descoberto,professional_id.is.null)&status=neq.cancelado"),
+      adminRest<PatientRow[]>("patients?select=id,full_name&status=eq.ativo&is_demo=eq.false"),
+      adminRest<ProfessionalRow[]>("professionals?select=id&status=eq.ativo&is_demo=eq.false"),
+      adminRest<ShiftRow[]>(`shifts?select=id&and=(start_at.gte.${todayStart},start_at.lt.${tomorrowStart})&status=neq.cancelado&is_demo=eq.false`),
+      adminRest<ShiftRow[]>("shifts?select=id&status=eq.em_andamento&is_demo=eq.false"),
+      adminRest<ShiftRow[]>("shifts?select=id&or=(status.eq.descoberto,professional_id.is.null)&status=neq.cancelado&is_demo=eq.false"),
       adminRest<ShiftRow[]>(`shifts?select=id,start_at&status=eq.agendado&professional_id=not.is.null&start_at=lte.${nowIso}`),
       adminRest<AttendanceRow[]>("shift_attendance?select=shift_id&check_in_at=not.is.null&check_out_at=is.null"),
-      adminRest<IncidentRow[]>("incidents?select=id,patient_id,professional_id&status=in.(aberta,em_analise)&order=created_at.desc&limit=6"),
-      adminRest<ShiftRow[]>("shifts?select=*&status=neq.cancelado&order=start_at.desc&limit=12"),
-      adminRest<ShiftRow[]>(`shifts?select=id,start_at&status=eq.agendado&professional_confirmed_at=is.null&or=(professional_id.not.is.null,replacement_professional_id.not.is.null)&and=(start_at.gte.${nowIso},start_at.lte.${new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString()})`),
+      adminRest<IncidentRow[]>("incidents?select=id,patient_id,professional_id&status=in.(aberta,em_analise)&is_demo=eq.false&order=created_at.desc&limit=6"),
+      adminRest<ShiftRow[]>("shifts?select=*&status=neq.cancelado&is_demo=eq.false&order=start_at.desc&limit=12"),
+      adminRest<ShiftRow[]>(`shifts?select=id,start_at&status=eq.agendado&is_demo=eq.false&professional_confirmed_at=is.null&or=(professional_id.not.is.null,replacement_professional_id.not.is.null)&and=(start_at.gte.${nowIso},start_at.lte.${new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString()})`),
       adminRest<Array<{ id: string }>>(`documents?select=id&category=eq.documento_profissional&expiration_date=not.is.null&expiration_date=lte.${new Date(now.getTime() + 30 * 86400000).toISOString().slice(0, 10)}&is_demo=eq.false`),
       adminRest<ShiftRow[]>(`shifts?select=id&status=eq.concluido&is_demo=eq.false&end_at=gte.${new Date(now.getTime() - 7 * 86400000).toISOString()}&order=end_at.desc`),
     ]);
 
     const uncoveredWithoutProfessional = await adminRest<ShiftRow[]>(
-      "shifts?select=id&professional_id=is.null&status=neq.cancelado",
+      "shifts?select=id&professional_id=is.null&status=neq.cancelado&is_demo=eq.false",
     );
 
     const pendingCheckInIds = pendingCheckInShifts.map((s) => s.id);
