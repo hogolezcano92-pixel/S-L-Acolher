@@ -78,6 +78,7 @@ const FAMILIAR_NAV: NavItem[] = [
 export default function App() {
   const [profile, setProfile] = useState<AuthProfile | null>(null);
   const [activeTab, setActiveTab] = useState<string>('dashboard');
+  const [attendanceFilter, setAttendanceFilter] = useState<'todos' | 'pendentes'>('todos');
   const [navigationHistory, setNavigationHistory] = useState<string[]>([]);
   const [redirectNotice, setRedirectNotice] = useState<string | null>(null);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -98,9 +99,10 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [profile]);
 
-  const handleNavigate = (nextTab: string) => {
+  const handleNavigate = (nextTab: string, filter?: 'todos' | 'pendentes') => {
     if (nextTab === activeTab) return;
     setNavigationHistory((previous) => [...previous, activeTab]);
+    if (nextTab === 'attendance') setAttendanceFilter(filter ?? 'todos');
     setActiveTab(nextTab);
   };
 
@@ -224,7 +226,7 @@ export default function App() {
           {activeTab === 'professionals' && <ProfessionalsView />}
           {activeTab === 'family' && <FamilyView />}
           {activeTab === 'shifts' && <ShiftsView />}
-          {activeTab === 'attendance' && <AttendanceMonitorView />}
+          {activeTab === 'attendance' && <AttendanceMonitorView initialFilter={attendanceFilter} />}
           {activeTab === 'records' && <CareRecordsManagerView />}
           {activeTab === 'incidents' && <IncidentsView />}
           {activeTab === 'reports' && <ReportsView />}
