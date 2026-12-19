@@ -53,6 +53,7 @@ export const ProfissionalPortal: React.FC<ProfissionalPortalProps> = ({
 
   // Care record form
   const [recPatientId, setRecPatientId] = useState('');
+  const [recShiftId, setRecShiftId] = useState('');
   const [recType, setRecType] = useState<
     'evolucao' | 'alimentacao_hidratacao' | 'eliminacoes' | 'enfermagem' | 'retificacao'
   >('evolucao');
@@ -133,6 +134,15 @@ export const ProfissionalPortal: React.FC<ProfissionalPortalProps> = ({
   }, []);
 
   const currentShift = shifts.find((s) => s.status === 'em_andamento') || shifts.find((s) => s.status === 'agendado');
+  const recordShifts = shifts.filter((shift) => shift.patient_id === recPatientId && shift.status !== 'cancelado' && shift.status !== 'falta').sort((a, b) => new Date(b.start_at).getTime() - new Date(a.start_at).getTime());
+
+  useEffect(() => {
+    const matching = shifts.filter((shift) => shift.patient_id === recPatientId && !['cancelado', 'falta'].includes(shift.status)).sort((a, b) => {
+      const priority = (status: string) => status === 'em_andamento' ? 0 : status === 'agendado' || status === 'substituido' ? 1 : status === 'concluido' ? 2 : 3;
+      return priority(a.status) - priority(b.status) || new Date(b.start_at).getTime() - new Date(a.start_at).getTime();
+    });
+    setRecShiftId((current) => matching.some((shift) => shift.id === current) ? current : matching[0]?.id ?? '');
+  }, [recPatientId, shifts]);
 
   const handleSaveRecord = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -150,7 +160,7 @@ export const ProfissionalPortal: React.FC<ProfissionalPortalProps> = ({
         method: 'POST',
         body: JSON.stringify({
           patientId: recPatientId,
-          shiftId: currentShift?.id || null,
+          shiftId: recShiftId || null,
           recordType: recType,
           title: recTitle,
           content: recContent,
@@ -617,6 +627,14 @@ export const ProfissionalPortal: React.FC<ProfissionalPortalProps> = ({
                     </option>
                   ))}
                 </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#39333A] mb-1">Plantão relacionado</label>
+                <select value={recShiftId} onChange={(e) => setRecShiftId(e.target.value)} className="w-full rounded-xl border border-[#EFE4E9] px-3.5 py-2.5 text-sm">
+                  <option value="">Sem vínculo com plantão</option>
+                  {recordShifts.map((shift) => <option key={shift.id} value={shift.id}>{formatDateTimeBr(shift.start_at)} · {shiftStatusLabel(shift.status)}</option>)}
+                </select>
+                <p className="mt-1 text-[11px] text-[#89818A]">Selecione o plantão correspondente para a Gestão reconhecer a evolução como concluída.</p>
               </div>
               <div>
                 <label className="block text-xs font-medium text-[#39333A] mb-1">
