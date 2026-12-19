@@ -800,7 +800,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       if (profile.role !== "profissional" || !profile.professionalId) return fail(res, 403, "Somente profissionais podem registrar check-out.");
       const shiftId = clean(body.shiftId);
       if (!shiftId) return fail(res, 400, "Plantão não especificado.");
-      const shift = (await rows("shifts", `&id=eq.${enc(shiftId)}&or=(professional_id.eq.${enc(profile.professionalId)},replacement_professional_id.eq.${enc(profile.professionalId)})&limit=1`))[0];
+      const shift = (await rows("shifts", `&id=eq.${enc(shiftId)}&or=(replacement_professional_id.eq.${enc(profile.professionalId)},and(replacement_professional_id.is.null,professional_id.eq.${enc(profile.professionalId)}))&limit=1`))[0];
       if (!shift) return fail(res, 404, "Plantão não encontrado ou não atribuído a você.");
       const att = (await rows("shift_attendance", `&shift_id=eq.${enc(shiftId)}&limit=1`))[0];
       if (shift.status !== "em_andamento") return fail(res, 409, "O check-out só pode ser registrado em um plantão que esteja em andamento. Plantões cancelados, descobertos ou marcados como falta não podem ser concluídos.");
@@ -958,7 +958,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         const allowed=new Set([...assignments,...assignedShifts].map(x=>x.patient_id));data=data.filter(x=>allowed.has(x.patient_id));
       }else if(profile.role==="familiar"){
         const links=await rows("patient_family_links",`&family_member_id=eq.${enc(profile.familyMemberId!)}`);
-        const allowed=new Set(links.map(x=>x.patient_id));data=data.filter(x=>allowed.has(x.patient_id) && x.is_finalized === true);
+        const allowed=new Set(links.map(x=>x.patient_id));data=data.filter(x=>allowed.has(x.patient_id));
       }
       const [patients,pros]=await Promise.all([rows("patients",""),rows("professionals","")]);
       return res.status(200).json({incidents:data.map(x=>({...x,patient_name:patients.find(p=>p.id===x.patient_id)?.full_name??null,professional_name:pros.find(p=>p.id===x.professional_id)?.full_name??null}))});
