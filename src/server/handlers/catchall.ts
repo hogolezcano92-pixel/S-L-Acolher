@@ -805,6 +805,12 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       const requestedStatus = clean(body.status) ?? existing.status ?? (activeProf ? "agendado" : "descoberto");
       const allowedStatuses = ["agendado", "em_andamento", "concluido", "descoberto", "falta", "substituido", "cancelado"];
       if (!allowedStatuses.includes(String(requestedStatus))) return fail(res, 400, "Situação de plantão inválida.");
+      if (replacementId && professionalId && replacementId === professionalId) return fail(res, 400, "O substituto deve ser diferente do profissional titular.");
+      const currentResponsibleId = existing.replacement_professional_id || existing.professional_id;
+      if (activeProf !== currentResponsibleId) {
+        const attendance = (await rows("shift_attendance", `&shift_id=eq.${enc(id)}&check_in_at=not.is.null&limit=1`))[0];
+        if (attendance) return fail(res, 409, "Não é possível trocar o responsável depois do check-in. Preserve o registro de presença e solicite à Gestão uma tratativa específica.");
+      }
       if (existing.status === "concluido" && requestedStatus !== "concluido") return fail(res, 409, "Um plantão concluído pelo check-out não pode ser reaberto por esta tela.");
       if (requestedStatus === "em_andamento" || requestedStatus === "concluido") {
         const attendance = (await rows("shift_attendance", `&shift_id=eq.${enc(id)}&limit=1`))[0];
@@ -876,6 +882,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       const att = (await rows("shift_attendance", `&shift_id=eq.${enc(shiftId)}&limit=1`))[0];
       if (shift.status !== "em_andamento") return fail(res, 409, "O check-out só pode ser registrado em um plantão que esteja em andamento. Plantões cancelados, descobertos ou marcados como falta não podem ser concluídos.");
       if (!att?.check_in_at) return fail(res, 400, "É necessário realizar o check-in antes do check-out.");
+      if (att.professional_id !== profile.professionalId) return fail(res, 403, "O check-in deste plantão foi realizado por outro profissional. Somente o profissional que registrou a entrada pode concluir este atendimento.");
       if (att.check_out_at) return fail(res, 409, "Check-out já registrado para este plantão.");
       const now = iso(), hasCoords = typeof body.lat === "number" && typeof body.lng === "number";
       await adminRest(`shift_attendance?id=eq.${enc(att.id)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
