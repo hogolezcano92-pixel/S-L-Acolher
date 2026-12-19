@@ -126,6 +126,7 @@ export const GestaoDashboard: React.FC<GestaoDashboardProps> = ({ onNavigate }) 
       value: data.kpis.pendingCheckIns,
       icon: <Clock className="w-4 h-4 text-[#8C2D41]" />,
       tab: 'attendance',
+      filter: 'pendentes' as const,
       tone: data.kpis.pendingCheckIns > 0 ? 'alert' : 'neutral',
     },
     {
@@ -133,6 +134,7 @@ export const GestaoDashboard: React.FC<GestaoDashboardProps> = ({ onNavigate }) 
       value: data.kpis.pendingCheckOuts,
       icon: <Clock className="w-4 h-4 text-[#8C2D41]" />,
       tab: 'attendance',
+      filter: 'pendentes' as const,
       tone: data.kpis.pendingCheckOuts > 0 ? 'alert' : 'neutral',
     },
     {
@@ -222,7 +224,7 @@ export const GestaoDashboard: React.FC<GestaoDashboardProps> = ({ onNavigate }) 
             <button
               key={card.label}
               type="button"
-              onClick={() => onNavigate(card.tab)}
+              onClick={() => onNavigate(card.tab, 'filter' in card ? card.filter : undefined)}
               className={`group min-w-0 text-left rounded-[18px] sm:rounded-[20px] border p-3 sm:p-5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_28px_rgba(80,45,60,0.08)] hover:border-[#E7C6D3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D98BA7]/40 cursor-pointer ${surface} shadow-[0_2px_10px_rgba(80,45,60,0.035)]`}
             >
               <div className="flex items-center justify-between gap-2">
