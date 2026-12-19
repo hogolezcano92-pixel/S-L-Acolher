@@ -32,7 +32,7 @@ export const AttendanceMonitorView: React.FC<{ initialFilter?: 'todos' | 'penden
     if (s.status === 'cancelado') return false;
     if (filter === 'em_andamento' && !Boolean(s.check_in_at && !s.check_out_at)) return false;
     if (filter === 'pendentes') {
-      const pendingIn = s.status === 'agendado' && Boolean(s.professional_id) && new Date(s.start_at).getTime() <= nowMs && !s.check_in_at;
+      const pendingIn = (s.status === 'agendado' || s.status === 'substituido') && Boolean(s.professional_id || s.replacement_professional_id) && new Date(s.start_at).getTime() <= nowMs && !s.check_in_at;
       const pendingOut = Boolean(s.check_in_at && !s.check_out_at) && new Date(s.end_at).getTime() <= nowMs;
       if (!pendingIn && !pendingOut) return false;
     }
