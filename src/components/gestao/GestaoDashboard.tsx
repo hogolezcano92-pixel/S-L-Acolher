@@ -156,6 +156,7 @@ export const GestaoDashboard: React.FC<GestaoDashboardProps> = ({ onNavigate }) 
       value: data.kpis.shiftsMissingEvolution,
       icon: <ClipboardCheck className="w-4 h-4 text-[#8C2D41]" />,
       tab: 'records',
+      filter: 'pendentes' as const,
       tone: data.kpis.shiftsMissingEvolution > 0 ? 'alert' : 'neutral',
     },
     {
@@ -173,7 +174,7 @@ export const GestaoDashboard: React.FC<GestaoDashboardProps> = ({ onNavigate }) 
     { label: 'Check-outs pendentes', count: data.kpis.pendingCheckOuts, detail: 'Verifique atendimentos sem encerramento.', tab: 'attendance', filter: 'pendentes' as const },
     { label: 'Confirmações pendentes', count: data.kpis.pendingConfirmations, detail: 'Profissionais ainda não confirmaram os próximos plantões.', tab: 'shifts' },
     { label: 'Documentos vencendo', count: data.kpis.expiringProfessionalDocuments, detail: 'Documentos vencidos ou com vencimento nos próximos 30 dias.', tab: 'documents' },
-    { label: 'Evoluções pendentes', count: data.kpis.shiftsMissingEvolution, detail: 'Plantões concluídos nos últimos 7 dias sem evolução finalizada.', tab: 'records' },
+    { label: 'Evoluções pendentes', count: data.kpis.shiftsMissingEvolution, detail: 'Plantões concluídos nos últimos 7 dias sem evolução finalizada.', tab: 'records', filter: 'pendentes' as const },
     { label: 'Ocorrências abertas', count: data.kpis.openIncidents, detail: 'Precisam de avaliação ou tratativa.', tab: 'incidents' },
   ].filter((item) => item.count > 0);
   const pendingCount = pendingItems.reduce((total, item) => total + item.count, 0);
