@@ -20,6 +20,17 @@ export const ProfissionalCheckInOut: React.FC<ProfissionalCheckInOutProps> = ({
   const [locStatus, setLocStatus] = useState<string>('');
   const [locationNote, setLocationNote] = useState('');
   const [finalNotes, setFinalNotes] = useState('');
+  const [evolutionTitle, setEvolutionTitle] = useState('Evolução do plantão');
+  const [evolutionContent, setEvolutionContent] = useState('');
+  const [vitalBp, setVitalBp] = useState('');
+  const [vitalHr, setVitalHr] = useState('');
+  const [vitalTemp, setVitalTemp] = useState('');
+  const [vitalSpo2, setVitalSpo2] = useState('');
+  const [vitalRr, setVitalRr] = useState('');
+  const [vitalGlucose, setVitalGlucose] = useState('');
+  const [vitalNotes, setVitalNotes] = useState('');
+  const [evolutionSavedForShift, setEvolutionSavedForShift] = useState<string | null>(null);
+  const [vitalsSavedForShift, setVitalsSavedForShift] = useState<string | null>(null);
   const [handoverSummary, setHandoverSummary] = useState('');
   const [handoverPending, setHandoverPending] = useState('');
   const [handoverMeds, setHandoverMeds] = useState('');
@@ -28,7 +39,30 @@ export const ProfissionalCheckInOut: React.FC<ProfissionalCheckInOutProps> = ({
   const [success, setSuccess] = useState<string | null>(null);
 
   const reverseGeocode = async (lat: number, lng: number): Promise<string> => {
-    // Primeiro provedor: BigDataCloud (endpoint público com suporte a CORS).
+    // Prioriza rua e número quando esses dados existem na base cartográfica.
+    try {
+      const response = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1&accept-language=pt-BR`,
+        { signal: AbortSignal.timeout(7000) },
+      );
+      if (response.ok) {
+        const data = await response.json();
+        const a = data?.address;
+        if (a) {
+          const street = a.road || a.pedestrian || a.residential || a.footway || a.path;
+          const number = a.house_number;
+          const neighborhood = a.neighbourhood || a.suburb || a.quarter || a.city_district;
+          const city = a.city || a.town || a.village || a.municipality;
+          const parts = [[street, number].filter(Boolean).join(', '), neighborhood, city, a.state, a.postcode].filter(Boolean);
+          const formatted = [...new Set(parts)].join(' — ');
+          if (formatted) return formatted;
+        }
+      }
+    } catch {
+      // Continua para os provedores alternativos.
+    }
+
+    // Segundo provedor: BigDataCloud (endpoint público com suporte a CORS).
     try {
       const response = await fetch(
         `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=pt`,
@@ -125,6 +159,19 @@ export const ProfissionalCheckInOut: React.FC<ProfissionalCheckInOutProps> = ({
     setActiveShift(s);
     setMode('out');
     setCoords(null);
+    setAddress('');
+    setAddressStatus('');
+    setEvolutionTitle(`Evolução do plantão — ${s.patient_name}`);
+    setEvolutionContent('');
+    setVitalBp('');
+    setVitalHr('');
+    setVitalTemp('');
+    setVitalSpo2('');
+    setVitalRr('');
+    setVitalGlucose('');
+    setVitalNotes('');
+    if (evolutionSavedForShift !== s.id) setEvolutionSavedForShift(null);
+    if (vitalsSavedForShift !== s.id) setVitalsSavedForShift(null);
     setLocStatus('');
     setLocationNote('');
     setFinalNotes('');
@@ -174,9 +221,49 @@ export const ProfissionalCheckInOut: React.FC<ProfissionalCheckInOutProps> = ({
   const handleConfirmCheckOut = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeShift) return;
+    if (evolutionSavedForShift !== activeShift.id && !evolutionContent.trim()) {
+      setError('Preencha a evolução do plantão antes de finalizar o check-out.');
+      return;
+    }
+    const hasVitals = Boolean(vitalBp || vitalHr || vitalTemp || vitalSpo2 || vitalRr || vitalGlucose || vitalNotes.trim());
     setBusy(true);
     setError(null);
     try {
+      if (evolutionSavedForShift !== activeShift.id) {
+        await apiFetch('/api/care-records', {
+          method: 'POST',
+          body: JSON.stringify({
+            patientId: activeShift.patient_id,
+            shiftId: activeShift.id,
+            recordType: 'evolucao',
+            title: evolutionTitle.trim() || 'Evolução do plantão',
+            content: evolutionContent.trim(),
+            feedingStatus: '',
+            hydrationMl: null,
+            eliminationNotes: '',
+            isNursingProcedure: false,
+            parentRecordId: null,
+          }),
+        });
+        setEvolutionSavedForShift(activeShift.id);
+      }
+      if (hasVitals && vitalsSavedForShift !== activeShift.id) {
+        await apiFetch('/api/vital-signs', {
+          method: 'POST',
+          body: JSON.stringify({
+            patientId: activeShift.patient_id,
+            shiftId: activeShift.id,
+            bloodPressure: vitalBp,
+            heartRate: vitalHr ? Number(vitalHr) : null,
+            temperature: vitalTemp ? Number(vitalTemp) : null,
+            oxygenSaturation: vitalSpo2 ? Number(vitalSpo2) : null,
+            respiratoryRate: vitalRr ? Number(vitalRr) : null,
+            capillaryGlucose: vitalGlucose ? Number(vitalGlucose) : null,
+            notes: vitalNotes,
+          }),
+        });
+        setVitalsSavedForShift(activeShift.id);
+      }
       const res = await apiFetch<{ checkOutAt: string }>('/api/attendance/check-out', {
         method: 'POST',
         body: JSON.stringify({
@@ -196,6 +283,8 @@ export const ProfissionalCheckInOut: React.FC<ProfissionalCheckInOutProps> = ({
       );
       setActiveShift(null);
       setMode(null);
+      setEvolutionSavedForShift(null);
+      setVitalsSavedForShift(null);
       await onCompleted();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao finalizar plantão.');
@@ -360,6 +449,33 @@ export const ProfissionalCheckInOut: React.FC<ProfissionalCheckInOutProps> = ({
               className="w-full rounded-xl border border-[#EFE4E9] bg-white px-3.5 py-2.5 text-sm focus:border-[#D98BA7] focus:outline-none"
             />
             {addressStatus && <p className="text-xs text-[#89818A]">{addressStatus}</p>}
+          </div>
+
+          <div className="rounded-xl bg-[#FDF8FA] border border-[#EFE4E9] p-4 space-y-3">
+            <div>
+              <h3 className="text-sm font-semibold text-[#39333A]">Evolução do atendimento *</h3>
+              <p className="text-xs text-[#89818A] mt-1">Será salva no prontuário e vinculada automaticamente a este plantão.</p>
+            </div>
+            <input type="text" required value={evolutionTitle} onChange={(e) => setEvolutionTitle(e.target.value)} placeholder="Título da evolução" className="w-full rounded-xl border border-[#EFE4E9] bg-white px-3.5 py-2.5 text-sm" />
+            <textarea rows={4} required value={evolutionContent} onChange={(e) => setEvolutionContent(e.target.value)} placeholder="Descreva as condições do paciente, cuidados realizados, resposta apresentada e intercorrências..." className="w-full rounded-xl border border-[#EFE4E9] bg-white px-3.5 py-2.5 text-sm" />
+            {evolutionSavedForShift === activeShift.id && <p className="text-xs text-[#1F5B3F]">Evolução já salva para este plantão.</p>}
+          </div>
+
+          <div className="rounded-xl bg-[#FDF8FA] border border-[#EFE4E9] p-4 space-y-3">
+            <div>
+              <h3 className="text-sm font-semibold text-[#39333A]">Sinais vitais</h3>
+              <p className="text-xs text-[#89818A] mt-1">Preencha os parâmetros aferidos. Campos não medidos podem ficar vazios.</p>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              <label className="text-xs text-[#39333A]">PA (mmHg)<input value={vitalBp} onChange={(e) => setVitalBp(e.target.value)} placeholder="120/80" className="mt-1 w-full rounded-xl border border-[#EFE4E9] bg-white px-3 py-2.5 text-sm" /></label>
+              <label className="text-xs text-[#39333A]">FC (bpm)<input type="number" value={vitalHr} onChange={(e) => setVitalHr(e.target.value)} placeholder="75" className="mt-1 w-full rounded-xl border border-[#EFE4E9] bg-white px-3 py-2.5 text-sm" /></label>
+              <label className="text-xs text-[#39333A]">Temperatura (°C)<input type="number" step="0.1" value={vitalTemp} onChange={(e) => setVitalTemp(e.target.value)} placeholder="36.5" className="mt-1 w-full rounded-xl border border-[#EFE4E9] bg-white px-3 py-2.5 text-sm" /></label>
+              <label className="text-xs text-[#39333A]">SpO2 (%)<input type="number" value={vitalSpo2} onChange={(e) => setVitalSpo2(e.target.value)} placeholder="98" className="mt-1 w-full rounded-xl border border-[#EFE4E9] bg-white px-3 py-2.5 text-sm" /></label>
+              <label className="text-xs text-[#39333A]">FR (irpm)<input type="number" value={vitalRr} onChange={(e) => setVitalRr(e.target.value)} placeholder="16" className="mt-1 w-full rounded-xl border border-[#EFE4E9] bg-white px-3 py-2.5 text-sm" /></label>
+              <label className="text-xs text-[#39333A]">Glicemia<input type="number" value={vitalGlucose} onChange={(e) => setVitalGlucose(e.target.value)} placeholder="98" className="mt-1 w-full rounded-xl border border-[#EFE4E9] bg-white px-3 py-2.5 text-sm" /></label>
+            </div>
+            <label className="block text-xs text-[#39333A]">Observações dos sinais vitais<input value={vitalNotes} onChange={(e) => setVitalNotes(e.target.value)} className="mt-1 w-full rounded-xl border border-[#EFE4E9] bg-white px-3 py-2.5 text-sm" /></label>
+            {vitalsSavedForShift === activeShift.id && <p className="text-xs text-[#1F5B3F]">Sinais vitais já salvos para este plantão.</p>}
           </div>
 
           <div>
