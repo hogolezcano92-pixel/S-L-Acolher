@@ -79,6 +79,7 @@ export default function App() {
   const [profile, setProfile] = useState<AuthProfile | null>(null);
   const [activeTab, setActiveTab] = useState<string>('dashboard');
   const [attendanceFilter, setAttendanceFilter] = useState<'todos' | 'pendentes'>('todos');
+  const [recordsInitialTab, setRecordsInitialTab] = useState<'evolucoes' | 'pendentes'>('evolucoes');
   const [navigationHistory, setNavigationHistory] = useState<string[]>([]);
   const [redirectNotice, setRedirectNotice] = useState<string | null>(null);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -103,6 +104,7 @@ export default function App() {
     if (nextTab === activeTab) return;
     setNavigationHistory((previous) => [...previous, activeTab]);
     if (nextTab === 'attendance') setAttendanceFilter(filter ?? 'todos');
+    if (nextTab === 'records') setRecordsInitialTab(filter === 'pendentes' ? 'pendentes' : 'evolucoes');
     setActiveTab(nextTab);
   };
 
@@ -227,7 +229,7 @@ export default function App() {
           {activeTab === 'family' && <FamilyView />}
           {activeTab === 'shifts' && <ShiftsView />}
           {activeTab === 'attendance' && <AttendanceMonitorView initialFilter={attendanceFilter} />}
-          {activeTab === 'records' && <CareRecordsManagerView />}
+          {activeTab === 'records' && <CareRecordsManagerView initialTab={recordsInitialTab} />}
           {activeTab === 'incidents' && <IncidentsView />}
           {activeTab === 'reports' && <ReportsView />}
           {activeTab === 'documents' && <DocumentsView />}
