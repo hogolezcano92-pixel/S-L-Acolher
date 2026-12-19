@@ -1,4 +1,6 @@
-// Supabase access and refresh tokens are held only in memory.
+// The short-lived access token stays in memory. The rotating refresh token is
+// persisted so an installed PWA/browser can restore the same authenticated session.
+const REFRESH_TOKEN_STORAGE_KEY = 'sl_acolher_refresh_token_v1';
 let sessionToken: string | null = null;
 let sessionRefreshToken: string | null = null;
 
@@ -6,8 +8,10 @@ export function setSessionToken(token: string | null, refreshToken?: string | nu
   sessionToken = token;
   if (token === null) {
     sessionRefreshToken = null;
+    try { window.localStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY); } catch { /* Storage may be unavailable. */ }
   } else if (refreshToken !== undefined) {
     sessionRefreshToken = refreshToken;
+    try { window.localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, refreshToken); } catch { /* Keep this session in memory. */ }
   }
 }
 
@@ -24,7 +28,7 @@ async function refreshSession(): Promise<boolean> {
       body: JSON.stringify({ refreshToken: sessionRefreshToken }),
     });
     if (!res.ok) {
-      setSessionToken(null);
+      if (res.status === 400 || res.status === 401 || res.status === 403) setSessionToken(null);
       return false;
     }
     const data = (await res.json()) as { token?: string; refreshToken?: string };
@@ -36,6 +40,22 @@ async function refreshSession(): Promise<boolean> {
     return true;
   } catch {
     return false;
+  }
+}
+
+export async function restoreAuthProfile(): Promise<import('../types.ts').AuthProfile | null> {
+  try {
+    const storedRefreshToken = window.localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY);
+    if (!storedRefreshToken) return null;
+    // Restore the refresh credential before attempting a token rotation.
+    sessionRefreshToken = storedRefreshToken;
+    const restored = await refreshSession();
+    if (!restored) return null;
+    const result = await apiFetch<{ profile: import('../types.ts').AuthProfile }>('/api/auth/me');
+    return result.profile ?? null;
+  } catch {
+    // Keep a still-valid refresh credential on transient network errors.
+    return null;
   }
 }
 
