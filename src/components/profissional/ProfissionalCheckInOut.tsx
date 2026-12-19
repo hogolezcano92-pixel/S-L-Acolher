@@ -14,7 +14,7 @@ export const ProfissionalCheckInOut: React.FC<ProfissionalCheckInOutProps> = ({
 }) => {
   const [activeShift, setActiveShift] = useState<Shift | null>(null);
   const [mode, setMode] = useState<'in' | 'out' | null>(null);
-  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [coords, setCoords] = useState<{ lat: number; lng: number; accuracy?: number } | null>(null);
   const [address, setAddress] = useState('');
   const [addressStatus, setAddressStatus] = useState('');
   const [locStatus, setLocStatus] = useState<string>('');
@@ -39,71 +39,96 @@ export const ProfissionalCheckInOut: React.FC<ProfissionalCheckInOutProps> = ({
   const [success, setSuccess] = useState<string | null>(null);
 
   const reverseGeocode = async (lat: number, lng: number): Promise<string> => {
-    // Prioriza rua e número quando esses dados existem na base cartográfica.
-    try {
-      const response = await fetch(
-        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1&accept-language=pt-BR`,
-        { signal: AbortSignal.timeout(7000) },
-      );
-      if (response.ok) {
+    type AddressCandidate = { formatted: string; score: number };
+    const candidates: AddressCandidate[] = [];
+
+    const buildAddress = (fields: {
+      street?: string;
+      number?: string;
+      neighborhood?: string;
+      city?: string;
+      state?: string;
+      postcode?: string;
+    }): AddressCandidate | null => {
+      const street = fields.street?.trim();
+      const number = fields.number?.trim();
+      const neighborhood = fields.neighborhood?.trim();
+      const city = fields.city?.trim();
+      const state = fields.state?.trim();
+      const postcode = fields.postcode?.trim();
+      const streetLine = [street, number].filter(Boolean).join(', ');
+      const parts = [streetLine, neighborhood, city, state, postcode].filter(Boolean);
+      const formatted = [...new Set(parts)].join(' — ');
+      if (!formatted) return null;
+      // Rua e número valem mais que dados genéricos de cidade/região.
+      const score = (street ? 100 : 0) + (number ? 50 : 0) +
+        (neighborhood ? 20 : 0) + (city ? 10 : 0) +
+        (state ? 3 : 0) + (postcode ? 5 : 0);
+      return { formatted, score };
+    };
+
+    const requests = await Promise.allSettled([
+      (async () => {
+        const response = await fetch(
+          `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1&accept-language=pt-BR`,
+          { signal: AbortSignal.timeout(9000) },
+        );
+        if (!response.ok) return;
         const data = await response.json();
         const a = data?.address;
-        if (a) {
-          const street = a.road || a.pedestrian || a.residential || a.footway || a.path;
-          const number = a.house_number;
-          const neighborhood = a.neighbourhood || a.suburb || a.quarter || a.city_district;
-          const city = a.city || a.town || a.village || a.municipality;
-          const parts = [[street, number].filter(Boolean).join(', '), neighborhood, city, a.state, a.postcode].filter(Boolean);
-          const formatted = [...new Set(parts)].join(' — ');
-          if (street && number && formatted) return formatted;
-        }
-      }
-    } catch {
-      // Continua para os provedores alternativos.
-    }
-
-    // Segundo provedor: BigDataCloud (endpoint público com suporte a CORS).
-    try {
-      const response = await fetch(
-        `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=pt`,
-        { signal: AbortSignal.timeout(7000) },
-      );
-      if (response.ok) {
+        if (!a) return;
+        const candidate = buildAddress({
+          street: a.road || a.pedestrian || a.residential || a.footway || a.path,
+          number: a.house_number,
+          neighborhood: a.neighbourhood || a.suburb || a.quarter || a.city_district,
+          city: a.city || a.town || a.village || a.municipality,
+          state: a.state,
+          postcode: a.postcode,
+        });
+        if (candidate) candidates.push(candidate);
+      })(),
+      (async () => {
+        const response = await fetch(
+          `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=pt`,
+          { signal: AbortSignal.timeout(9000) },
+        );
+        if (!response.ok) return;
         const data = await response.json();
-        const street = [data.street, data.localityInfo?.informative?.find((x: any) => x.description === 'street')?.name]
-          .filter(Boolean)[0];
-        const number = data.houseNumber;
-        const city = data.city || data.locality || data.principalSubdivision;
-        const parts = [
-          [street, number].filter(Boolean).join(', '),
-          data.locality,
-          city,
-          data.principalSubdivision,
-          data.postcode,
-        ].filter(Boolean);
-        const formatted = [...new Set(parts)].join(' — ');
-        if (formatted) return formatted;
-      }
-    } catch {
-      // Tenta o segundo provedor se o primeiro estiver indisponível ou demorar.
-    }
+        const street = data.street ||
+          data.localityInfo?.informative?.find((x: any) => x.description === 'street')?.name;
+        const candidate = buildAddress({
+          street,
+          number: data.houseNumber,
+          neighborhood: data.locality || data.localityInfo?.administrative?.[0]?.name,
+          city: data.city || data.locality || data.principalSubdivision,
+          state: data.principalSubdivision,
+          postcode: data.postcode,
+        });
+        if (candidate) candidates.push(candidate);
+      })(),
+      (async () => {
+        const response = await fetch(
+          `https://photon.komoot.io/reverse?lat=${lat}&lon=${lng}&lang=pt`,
+          { signal: AbortSignal.timeout(9000) },
+        );
+        if (!response.ok) return;
+        const data = await response.json();
+        const place = data?.features?.[0]?.properties;
+        if (!place) return;
+        const candidate = buildAddress({
+          street: place.street || place.name,
+          number: place.housenumber,
+          neighborhood: place.suburb || place.district,
+          city: place.city || place.county,
+          state: place.state,
+          postcode: place.postcode,
+        });
+        if (candidate) candidates.push(candidate);
+      })(),
+    ]);
 
-    // Provedor alternativo.
-    try {
-      const response = await fetch(
-        `https://photon.komoot.io/reverse?lat=${lat}&lon=${lng}&lang=pt`,
-        { signal: AbortSignal.timeout(7000) },
-      );
-      if (!response.ok) throw new Error('Serviço alternativo indisponível.');
-      const data = await response.json();
-      const place = data?.features?.[0]?.properties;
-      if (!place) return '';
-      const street = [place.street || place.name, place.housenumber].filter(Boolean).join(', ');
-      const locality = [place.suburb, place.district, place.city, place.county, place.state, place.postcode].filter(Boolean);
-      return [...new Set([street, ...locality].filter(Boolean))].join(' — ');
-    } catch {
-      return '';
-    }
+    const best = candidates.sort((a, b) => b.score - a.score)[0];
+    return best?.formatted || '';
   };
 
   const requestPointLocation = () => {
@@ -118,9 +143,10 @@ export const ProfissionalCheckInOut: React.FC<ProfissionalCheckInOutProps> = ({
       async (pos) => {
         const lat = pos.coords.latitude;
         const lng = pos.coords.longitude;
-        setCoords({ lat, lng });
+        setCoords({ lat, lng, accuracy: pos.coords.accuracy });
         setAddress('');
-        setLocStatus(`GPS capturado (${lat.toFixed(5)}, ${lng.toFixed(5)}).`);
+        const accuracyMeters = Math.round(pos.coords.accuracy);
+        setLocStatus(`GPS capturado (${lat.toFixed(5)}, ${lng.toFixed(5)}). Precisão estimada: ${accuracyMeters} m.${accuracyMeters > 50 ? ' Se possível, tente novamente em local aberto para melhorar a precisão.' : ''}`);
         setAddressStatus('Buscando endereço em serviços de mapas...');
         const foundAddress = await reverseGeocode(lat, lng);
         if (foundAddress) {
@@ -139,7 +165,7 @@ export const ProfissionalCheckInOut: React.FC<ProfissionalCheckInOutProps> = ({
             : 'A localização demorou para responder. Tente novamente em local aberto.';
         setLocStatus(reason);
       },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 },
+      { enableHighAccuracy: true, timeout: 25000, maximumAge: 0 },
     );
   };
 
