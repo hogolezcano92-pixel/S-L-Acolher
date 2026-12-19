@@ -33,7 +33,7 @@ interface DashboardData {
 }
 
 interface GestaoDashboardProps {
-  onNavigate: (tab: string) => void;
+  onNavigate: (tab: string, filter?: 'todos' | 'pendentes') => void;
 }
 
 export const GestaoDashboard: React.FC<GestaoDashboardProps> = ({ onNavigate }) => {
@@ -167,8 +167,8 @@ export const GestaoDashboard: React.FC<GestaoDashboardProps> = ({ onNavigate }) 
 
   const pendingItems = [
     { label: 'Plantões sem cobertura', count: data.kpis.uncoveredShifts, detail: 'Precisam de profissional responsável.', tab: 'shifts' },
-    { label: 'Check-ins pendentes', count: data.kpis.pendingCheckIns, detail: 'Verifique entradas previstas sem confirmação.', tab: 'attendance' },
-    { label: 'Check-outs pendentes', count: data.kpis.pendingCheckOuts, detail: 'Verifique atendimentos sem encerramento.', tab: 'attendance' },
+    { label: 'Check-ins pendentes', count: data.kpis.pendingCheckIns, detail: 'Verifique entradas previstas sem confirmação.', tab: 'attendance', filter: 'pendentes' as const },
+    { label: 'Check-outs pendentes', count: data.kpis.pendingCheckOuts, detail: 'Verifique atendimentos sem encerramento.', tab: 'attendance', filter: 'pendentes' as const },
     { label: 'Confirmações pendentes', count: data.kpis.pendingConfirmations, detail: 'Profissionais ainda não confirmaram os próximos plantões.', tab: 'shifts' },
     { label: 'Documentos vencendo', count: data.kpis.expiringProfessionalDocuments, detail: 'Documentos vencidos ou com vencimento nos próximos 30 dias.', tab: 'documents' },
     { label: 'Evoluções pendentes', count: data.kpis.shiftsMissingEvolution, detail: 'Plantões concluídos nos últimos 7 dias sem evolução finalizada.', tab: 'records' },
@@ -257,7 +257,7 @@ export const GestaoDashboard: React.FC<GestaoDashboardProps> = ({ onNavigate }) 
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#EFE4E9]">
             {pendingItems.map((item) => (
-              <button key={item.label} type="button" onClick={() => onNavigate(item.tab)} className="p-4 text-left hover:bg-[#FDF8FA] transition-colors cursor-pointer">
+              <button key={item.label} type="button" onClick={() => onNavigate(item.tab, item.filter)} className="p-4 text-left hover:bg-[#FDF8FA] transition-colors cursor-pointer">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-[#39333A]">{item.label}</span>
                   <span className="text-lg font-bold tabular-nums text-[#8C2D41]">{item.count}</span>
