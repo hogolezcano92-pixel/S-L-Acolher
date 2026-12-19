@@ -85,7 +85,7 @@ export default async function handler(
       adminRest<ShiftRow[]>("shifts?select=*&status=neq.cancelado&order=start_at.desc&limit=12"),
       adminRest<ShiftRow[]>(`shifts?select=id,start_at&status=eq.agendado&professional_confirmed_at=is.null&or=(professional_id.not.is.null,replacement_professional_id.not.is.null)&and=(start_at.gte.${nowIso},start_at.lte.${new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString()})`),
       adminRest<Array<{ id: string }>>(`documents?select=id&category=eq.documento_profissional&expiration_date=not.is.null&expiration_date=lte.${new Date(now.getTime() + 30 * 86400000).toISOString().slice(0, 10)}&is_demo=eq.false`),
-      adminRest<ShiftRow[]>(`shifts?select=id&status=eq.concluido&end_at=gte.${new Date(now.getTime() - 7 * 86400000).toISOString()}&order=end_at.desc&limit=200`),
+      adminRest<ShiftRow[]>(`shifts?select=id&status=eq.concluido&is_demo=eq.false&end_at=gte.${new Date(now.getTime() - 7 * 86400000).toISOString()}&order=end_at.desc`),
     ]);
 
     const uncoveredWithoutProfessional = await adminRest<ShiftRow[]>(
