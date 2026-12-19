@@ -3,11 +3,11 @@ import { Clock, MapPin, RefreshCw } from 'lucide-react';
 import { apiFetch, formatDateTimeBr, shiftStatusLabel } from '../../lib/api.ts';
 import type { Shift } from '../../types.ts';
 
-export const AttendanceMonitorView: React.FC = () => {
+export const AttendanceMonitorView: React.FC<{ initialFilter?: 'todos' | 'pendentes' }> = ({ initialFilter = 'todos' }) => {
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [filter, setFilter] = useState<
     'todos' | 'em_andamento' | 'pendentes' | 'atrasos' | 'faltas'
-  >('todos');
+  >(initialFilter);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [startDate, setStartDate] = useState('');
