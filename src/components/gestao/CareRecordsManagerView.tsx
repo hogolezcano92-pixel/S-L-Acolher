@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ChevronDown, RefreshCw, Search } from 'lucide-react';
 import { apiFetch, formatDateTimeBr, recordTypeLabel } from '../../lib/api.ts';
-import type { CareRecord, Handover, VitalSign } from '../../types.ts';
+import type { CareRecord, Handover, Shift, VitalSign } from '../../types.ts';
 
 type PatientGroup<T> = { patientId: string; patientName: string; items: T[] };
 function groupByPatient<T extends { patient_id: string; patient_name: string }>(items: T[]): PatientGroup<T>[] {
@@ -15,11 +15,12 @@ function groupByPatient<T extends { patient_id: string; patient_name: string }>(
   return [...groups.values()].sort((a,b) => a.patientName.localeCompare(b.patientName, 'pt-BR'));
 }
 
-export const CareRecordsManagerView: React.FC = () => {
-  const [tab, setTab] = useState<'evolucoes' | 'sinais' | 'passagens'>('evolucoes');
+export const CareRecordsManagerView: React.FC<{ initialTab?: 'evolucoes' | 'pendentes' }> = ({ initialTab = 'evolucoes' }) => {
+  const [tab, setTab] = useState<'evolucoes' | 'pendentes' | 'sinais' | 'passagens'>(initialTab);
   const [records, setRecords] = useState<CareRecord[]>([]);
   const [vitals, setVitals] = useState<VitalSign[]>([]);
   const [handovers, setHandovers] = useState<Handover[]>([]);
+  const [shifts, setShifts] = useState<Shift[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchPatient, setSearchPatient] = useState('');
   const [expandedPatientId, setExpandedPatientId] = useState<string | null>(null);
@@ -30,14 +31,16 @@ export const CareRecordsManagerView: React.FC = () => {
   const load = async () => {
     setLoading(true);
     try {
-      const [recRes, vitRes, hndRes] = await Promise.all([
+      const [recRes, vitRes, hndRes, shiftRes] = await Promise.all([
         apiFetch<{ records: CareRecord[] }>('/api/care-records'),
         apiFetch<{ vitals: VitalSign[] }>('/api/vital-signs'),
         apiFetch<{ handovers: Handover[] }>('/api/handovers'),
+        apiFetch<{ shifts: Shift[] }>('/api/shifts'),
       ]);
       setRecords(recRes.records);
       setVitals(vitRes.vitals);
       setHandovers(hndRes.handovers);
+      setShifts(shiftRes.shifts);
     } finally {
       setLoading(false);
     }
@@ -46,6 +49,11 @@ export const CareRecordsManagerView: React.FC = () => {
   useEffect(() => {
     load();
   }, []);
+
+  const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const completedShifts = shifts.filter((shift) => shift.status === 'concluido' && new Date(shift.end_at).getTime() >= cutoff && shift.is_demo !== 1 && (shift as Shift & { is_demo?: boolean }).is_demo !== true);
+  const pendingEvolutionShifts = completedShifts.filter((shift) => !records.some((record) => record.shift_id === shift.id && record.record_type === 'evolucao' && (record.is_finalized === 1 || (record.is_finalized as unknown) === true)));
+  const pendingEvolutionGroups = groupByPatient(pendingEvolutionShifts.map((shift) => ({ ...shift, patient_name: shift.patient_name || 'Paciente não identificado' }))).filter((group) => matchesPatient(group.patientName));
 
   return (
     <div className="space-y-6">
@@ -72,6 +80,7 @@ export const CareRecordsManagerView: React.FC = () => {
         {(
           [
             ['evolucoes', `Evoluções (${records.length})`],
+            ['pendentes', `Pendentes (${pendingEvolutionShifts.length})`],
             ['sinais', `Sinais vitais (${vitals.length})`],
             ['passagens', `Passagens de plantão (${handovers.length})`],
           ] as const
@@ -127,6 +136,18 @@ export const CareRecordsManagerView: React.FC = () => {
                 </div>}
               </section>
             ))}
+        </div>
+      )}
+
+      {tab === 'pendentes' && (
+        <div className="space-y-4">
+          <div className="rounded-xl border border-[#F8E1E5] bg-[#FDF5F7] px-4 py-3 text-sm text-[#765766]">Plantões concluídos nos últimos 7 dias que ainda não possuem uma evolução finalizada vinculada.</div>
+          {pendingEvolutionShifts.length === 0 ? <div className="rounded-2xl border border-[#EFE4E9] bg-white p-10 text-center text-sm text-[#89818A]">Nenhum plantão pendente de evolução.</div> : pendingEvolutionGroups.map((group) => (
+            <section key={group.patientId} className="overflow-hidden rounded-2xl border border-[#EFE4E9] bg-white">
+              <div className="bg-[#FDF8FA] px-4 py-3"><h2 className="font-semibold text-sm text-[#39333A]">{group.patientName}</h2><p className="text-xs text-[#89818A]">{group.items.length} plantão(ões) aguardando evolução</p></div>
+              <div className="divide-y divide-[#F0E7EB]">{[...group.items].sort((a,b)=>b.end_at.localeCompare(a.end_at)).map((shift) => <article key={shift.id} className="p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"><div><p className="text-sm font-semibold text-[#39333A]">{formatDateTimeBr(shift.start_at)} – {formatDateTimeBr(shift.end_at)}</p><p className="mt-1 text-xs text-[#89818A]">Profissional: {shift.replacement_name || shift.professional_name || 'Não identificado'}</p></div><span className="rounded-xl bg-[#F8E1E5] px-3 py-2 text-xs font-semibold text-[#8C2D41]">Evolução não finalizada</span></article>)}</div>
+            </section>
+          ))}
         </div>
       )}
 
