@@ -35,7 +35,7 @@ import { SettingsView } from './components/gestao/SettingsView.tsx';
 import { ShiftsView } from './components/gestao/ShiftsView.tsx';
 import { LoginView } from './components/LoginView.tsx';
 import { ProfissionalPortal } from './components/profissional/ProfissionalPortal.tsx';
-import { apiFetch, setSessionToken } from './lib/api.ts';
+import { apiFetch, restoreAuthProfile, setSessionToken } from './lib/api.ts';
 import type { AuthProfile, NotificationItem } from './types.ts';
 
 const GESTAO_NAV: NavItem[] = [
@@ -77,12 +77,28 @@ const FAMILIAR_NAV: NavItem[] = [
 
 export default function App() {
   const [profile, setProfile] = useState<AuthProfile | null>(null);
+  const [isRestoringSession, setIsRestoringSession] = useState(true);
   const [activeTab, setActiveTab] = useState<string>('dashboard');
   const [attendanceFilter, setAttendanceFilter] = useState<'todos' | 'pendentes'>('todos');
   const [recordsInitialTab, setRecordsInitialTab] = useState<'evolucoes' | 'pendentes'>('evolucoes');
   const [navigationHistory, setNavigationHistory] = useState<string[]>([]);
   const [redirectNotice, setRedirectNotice] = useState<string | null>(null);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    restoreAuthProfile()
+      .then((restoredProfile) => {
+        if (active && restoredProfile) {
+          setProfile(restoredProfile);
+          setActiveTab(restoredProfile.role === 'familiar' ? 'home' : 'dashboard');
+        }
+      })
+      .finally(() => {
+        if (active) setIsRestoringSession(false);
+      });
+    return () => { active = false; };
+  }, []);
 
   const loadNotifications = async () => {
     try {
@@ -182,6 +198,17 @@ export default function App() {
     await apiFetch('/api/notifications/read-all', { method: 'PATCH' });
     setNotifications((prev) => prev.map((n) => ({ ...n, is_read: 1 })));
   };
+
+  if (isRestoringSession) {
+    return (
+      <div className="min-h-[100svh] flex items-center justify-center bg-[#FDF8FA] px-6">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <div className="h-10 w-10 animate-spin rounded-full border-4 border-[#F1D9E2] border-t-[#D98BA7]" aria-hidden="true" />
+          <p className="text-sm font-medium text-[#6B5962]">Restaurando seu acesso seguro...</p>
+        </div>
+      </div>
+    );
+  }
 
   if (!profile) {
     return <LoginView onAuthenticated={handleAuthenticated} />;
