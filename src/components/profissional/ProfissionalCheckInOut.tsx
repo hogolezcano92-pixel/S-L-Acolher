@@ -55,7 +55,7 @@ export const ProfissionalCheckInOut: React.FC<ProfissionalCheckInOutProps> = ({
           const city = a.city || a.town || a.village || a.municipality;
           const parts = [[street, number].filter(Boolean).join(', '), neighborhood, city, a.state, a.postcode].filter(Boolean);
           const formatted = [...new Set(parts)].join(' — ');
-          if (formatted) return formatted;
+          if (street && number && formatted) return formatted;
         }
       }
     } catch {
@@ -456,8 +456,8 @@ export const ProfissionalCheckInOut: React.FC<ProfissionalCheckInOutProps> = ({
               <h3 className="text-sm font-semibold text-[#39333A]">Evolução do atendimento *</h3>
               <p className="text-xs text-[#89818A] mt-1">Será salva no prontuário e vinculada automaticamente a este plantão.</p>
             </div>
-            <input type="text" required value={evolutionTitle} onChange={(e) => setEvolutionTitle(e.target.value)} placeholder="Título da evolução" className="w-full rounded-xl border border-[#EFE4E9] bg-white px-3.5 py-2.5 text-sm" />
-            <textarea rows={4} required value={evolutionContent} onChange={(e) => setEvolutionContent(e.target.value)} placeholder="Descreva as condições do paciente, cuidados realizados, resposta apresentada e intercorrências..." className="w-full rounded-xl border border-[#EFE4E9] bg-white px-3.5 py-2.5 text-sm" />
+            <input type="text" required required={evolutionSavedForShift !== activeShift.id} value={evolutionTitle} onChange={(e) => setEvolutionTitle(e.target.value)} placeholder="Título da evolução" className="w-full rounded-xl border border-[#EFE4E9] bg-white px-3.5 py-2.5 text-sm" />
+            <textarea rows={4} required={evolutionSavedForShift !== activeShift.id} value={evolutionContent} onChange={(e) => setEvolutionContent(e.target.value)} placeholder="Descreva as condições do paciente, cuidados realizados, resposta apresentada e intercorrências..." className="w-full rounded-xl border border-[#EFE4E9] bg-white px-3.5 py-2.5 text-sm" />
             {evolutionSavedForShift === activeShift.id && <p className="text-xs text-[#1F5B3F]">Evolução já salva para este plantão.</p>}
           </div>
 
