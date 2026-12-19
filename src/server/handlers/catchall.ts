@@ -64,7 +64,7 @@ async function scanUncoveredShiftAlerts(manager: ApiProfile) {
   const horizon = new Date(now.getTime() + 72 * 60 * 60 * 1000);
   const since = new Date(now.getTime() - 72 * 60 * 60 * 1000).toISOString();
   const documentSince = new Date(now.getTime() - 45 * 24 * 60 * 60 * 1000).toISOString();
-  const [shifts, patients, attendance, existing, professionalDocuments, professionals, documentAlerts] = await Promise.all([
+  const [shifts, patients, attendance, existing, professionalDocuments, professionals, documentAlerts, openIncidents, recentEvolutions] = await Promise.all([
     rows("shifts", "&order=start_at.asc&limit=500"),
     rows("patients", "&status=eq.ativo"),
     rows("shift_attendance", "&limit=1000"),
@@ -72,6 +72,8 @@ async function scanUncoveredShiftAlerts(manager: ApiProfile) {
     rows("documents", "&category=eq.documento_profissional&expiration_date=not.is.null&is_demo=eq.false"),
     rows("professionals", "&status=eq.ativo"),
     rows("notifications", `&recipient_profile_id=eq.${enc(manager.id)}&event_type=eq.documento_profissional_vencimento&created_at=gte.${enc(documentSince)}&limit=1000`),
+    rows("incidents", "&status=in.(aberta,em_analise)&is_demo=eq.false&limit=500"),
+    rows("care_records", "&record_type=eq.evolucao&is_finalized=eq.true&is_demo=eq.false&limit=2000"),
   ]);
   const patientMap = new Map(patients.map(patient => [patient.id, patient.full_name]));
   const professionalMap = new Map(professionals.map(professional => [professional.id, professional.full_name]));
@@ -110,7 +112,7 @@ async function scanUncoveredShiftAlerts(manager: ApiProfile) {
     const startLabel = new Intl.DateTimeFormat("pt-BR", {
       timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short",
     }).format(new Date(shift.start_at));
-    const message = `${patientName} · início previsto: ${startLabel} · plantão sem profissional atribuído.`;
+    const message = `${patientName} · início previsto: ${startLabel} · plantão sem profissional atribuído (ID ${shift.id}).`;
     if (knownMessages.has(message)) continue;
     const hoursUntilStart = (new Date(shift.start_at).getTime() - now.getTime()) / 3600000;
     const title = hoursUntilStart <= 24
@@ -123,7 +125,10 @@ async function scanUncoveredShiftAlerts(manager: ApiProfile) {
   // Alertas de pontualidade: tolerância operacional de 15 minutos para check-in.
   // Não altera o plantão nem presume falta; apenas solicita conferência da Gestão.
   for (const shift of shifts) {
-    if (shift.is_demo === true || shift.status !== "agendado" || !shift.professional_id) continue;
+    if (shift.is_demo === true || shift.status !== "agendado") continue;
+    const assignedId = shift.replacement_professional_id || shift.professional_id;
+    if (!assignedId) continue;
+    const assignedProfessional = professionalById.get(assignedId);
     const start = new Date(shift.start_at);
     if (start.getTime() > now.getTime() - 15 * 60 * 1000 || new Date(shift.end_at) <= now) continue;
     const attendanceItem = attendanceByShift.get(shift.id);
@@ -132,15 +137,21 @@ async function scanUncoveredShiftAlerts(manager: ApiProfile) {
     const startLabel = new Intl.DateTimeFormat("pt-BR", {
       timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short",
     }).format(start);
-    const message = `${patientName} · início previsto: ${startLabel} · check-in ainda não registrado após 15 minutos.`;
+    const message = `${patientName} · início previsto: ${startLabel} · check-in ainda não registrado após 15 minutos (plantão ${shift.id}).`;
     if (knownMessages.has(message)) continue;
     await notify(manager.id, null, shift.patient_id, "atraso_checkin", "Verificar check-in não registrado", message);
+    if (assignedProfessional?.profile_id) {
+      await notify(assignedProfessional.profile_id, "profissional", shift.patient_id, "lembrete_checkin", "Lembrete: registre seu check-in", message);
+    }
     knownMessages.add(message);
   }
 
   // Lembrete de encerramento: alerta após 30 minutos do fim previsto, sem registrar saída.
   for (const shift of shifts) {
-    if (shift.is_demo === true || !shift.professional_id || shift.status === "cancelado") continue;
+    if (shift.is_demo === true || shift.status === "cancelado") continue;
+    const assignedId = shift.replacement_professional_id || shift.professional_id;
+    if (!assignedId) continue;
+    const assignedProfessional = professionalById.get(assignedId);
     const end = new Date(shift.end_at);
     if (end.getTime() > now.getTime() - 30 * 60 * 1000) continue;
     const attendanceItem = attendanceByShift.get(shift.id);
@@ -149,9 +160,65 @@ async function scanUncoveredShiftAlerts(manager: ApiProfile) {
     const endLabel = new Intl.DateTimeFormat("pt-BR", {
       timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short",
     }).format(end);
-    const message = `${patientName} · término previsto: ${endLabel} · check-out ainda não registrado após 30 minutos.`;
+    const message = `${patientName} · término previsto: ${endLabel} · check-out ainda não registrado após 30 minutos (plantão ${shift.id}).`;
     if (knownMessages.has(message)) continue;
     await notify(manager.id, null, shift.patient_id, "saida_pendente_checkin", "Verificar encerramento do plantão", message);
+    if (assignedProfessional?.profile_id) {
+      await notify(assignedProfessional.profile_id, "profissional", shift.patient_id, "lembrete_checkout", "Lembrete: registre seu check-out", message);
+    }
+    knownMessages.add(message);
+  }
+
+  // Evolução: após duas horas do encerramento, avisa Gestão e profissional responsável.
+  const finalizedEvolutionShiftIds = new Set(recentEvolutions.map(record => record.shift_id).filter(Boolean));
+  for (const shift of shifts) {
+    if (shift.is_demo === true || shift.status !== "concluido" || finalizedEvolutionShiftIds.has(shift.id)) continue;
+    const end = new Date(shift.end_at);
+    if (end.getTime() > now.getTime() - 2 * 60 * 60 * 1000 || end.getTime() < now.getTime() - 72 * 60 * 60 * 1000) continue;
+    const assignedId = shift.replacement_professional_id || shift.professional_id;
+    const assignedProfessional = assignedId ? professionalById.get(assignedId) : null;
+    const patientName = patientMap.get(shift.patient_id) ?? "Paciente";
+    const message = `${patientName} · plantão ${shift.id} · encerrado há mais de 2 horas sem evolução finalizada.`;
+    if (knownMessages.has(message)) continue;
+    await notify(manager.id, null, shift.patient_id, "evolucao_pendente", "Evolução de plantão pendente", message);
+    if (assignedProfessional?.profile_id) {
+      await notify(assignedProfessional.profile_id, "profissional", shift.patient_id, "lembrete_evolucao", "Lembrete: finalize a evolução", message);
+    }
+    knownMessages.add(message);
+  }
+
+  // Auditoria automática de sobreposição de escalas do mesmo profissional.
+  const auditableShifts = shifts.filter(shift => shift.is_demo !== true && shift.status !== "cancelado");
+  for (let i = 0; i < auditableShifts.length; i++) {
+    const first = auditableShifts[i]!;
+    const firstProfessionalId = first.replacement_professional_id || first.professional_id;
+    if (!firstProfessionalId) continue;
+    const firstStart = new Date(first.start_at).getTime();
+    const firstEnd = new Date(first.end_at).getTime();
+    for (let j = i + 1; j < auditableShifts.length; j++) {
+      const second = auditableShifts[j]!;
+      const secondProfessionalId = second.replacement_professional_id || second.professional_id;
+      if (secondProfessionalId !== firstProfessionalId) continue;
+      const secondStart = new Date(second.start_at).getTime();
+      const secondEnd = new Date(second.end_at).getTime();
+      if (!(firstStart < secondEnd && secondStart < firstEnd)) continue;
+      const ids = [String(first.id), String(second.id)].sort();
+      const message = `Profissional ${professionalMap.get(firstProfessionalId)?.full_name ?? firstProfessionalId} · ${patientMap.get(first.patient_id) ?? "Paciente"} / ${patientMap.get(second.patient_id) ?? "Paciente"} · plantões sobrepostos: ${ids.join(" e ")}.`;
+      if (knownMessages.has(message)) continue;
+      await notify(manager.id, null, null, "conflito_escala", "Conflito de horário detectado", message);
+      knownMessages.add(message);
+    }
+  }
+
+  // Ocorrências sem atualização há 24 horas retornam à fila de atenção da Gestão.
+  for (const incident of openIncidents) {
+    const lastUpdate = new Date(incident.updated_at || incident.created_at).getTime();
+    if (!Number.isFinite(lastUpdate) || now.getTime() - lastUpdate < 24 * 60 * 60 * 1000) continue;
+    const patientName = patientMap.get(incident.patient_id) ?? "Paciente";
+    const message = `Ocorrência ${incident.id} · ${patientName} · ${incident.title} · sem atualização há pelo menos 24 horas.`;
+    if (knownMessages.has(message)) continue;
+    const urgent = incident.severity === "critica" || incident.severity === "alta";
+    await notify(manager.id, null, incident.patient_id, "ocorrencia_sem_retorno", urgent ? "Atenção: ocorrência prioritária sem retorno" : "Ocorrência aguardando retorno", message);
     knownMessages.add(message);
   }
 
