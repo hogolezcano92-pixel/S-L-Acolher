@@ -936,8 +936,24 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       const now = iso(), id = crypto.randomUUID();
       const pat = (await rows("patients",`&id=eq.${enc(patientId)}&limit=1`))[0];
       if (!pat) return fail(res,404,"Paciente não encontrado.");
+
+      // A evolução deve apontar para um plantão realmente atribuído ao profissional
+      // (incluindo substituto). Se o cliente antigo não enviar shiftId, só inferimos
+      // quando houver exatamente um plantão recente compatível.
+      let linkedShiftId = clean(body.shiftId);
+      const professionalShiftFilter = `&patient_id=eq.${enc(patientId)}&or=(replacement_professional_id.eq.${enc(profile.professionalId)},and(replacement_professional_id.is.null,professional_id.eq.${enc(profile.professionalId)}))&status=neq.cancelado&is_demo=eq.false`;
+      if (linkedShiftId) {
+        const linkedShift = (await rows("shifts", `&id=eq.${enc(linkedShiftId)}${professionalShiftFilter}&limit=1`))[0];
+        if (!linkedShift) return fail(res,400,"O plantão selecionado não pertence a este paciente ou não está atribuído a você.");
+      } else {
+        const recentCutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+        const candidates = await rows("shifts", `${professionalShiftFilter}&start_at=lte.${enc(now)}&end_at=gte.${enc(recentCutoff)}&order=start_at.desc&limit=3`);
+        if (candidates.length === 1) linkedShiftId = candidates[0].id;
+        else if (candidates.length > 1) return fail(res,409,"Há mais de um plantão recente para este paciente. Selecione o plantão correspondente antes de salvar a evolução.");
+      }
+
       const record = {
-        id, patient_id:patientId, professional_id:profile.professionalId, shift_id:clean(body.shiftId),
+        id, patient_id:patientId, professional_id:profile.professionalId, shift_id:linkedShiftId,
         record_type:valid.includes(body.recordType) ? body.recordType : "evolucao",
         title, content:textContent, feeding_status:clean(body.feedingStatus),
         hydration_ml:typeof body.hydrationMl==="number" ? body.hydrationMl : null,
