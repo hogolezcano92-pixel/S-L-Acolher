@@ -84,8 +84,8 @@ export default async function handler(
       adminRest<ShiftRow[]>(`shifts?select=id&and=(start_at.gte.${todayStart},start_at.lt.${tomorrowStart})&status=neq.cancelado&is_demo=eq.false`),
       adminRest<ShiftRow[]>("shifts?select=id&status=eq.em_andamento&is_demo=eq.false"),
       adminRest<ShiftRow[]>("shifts?select=id&or=(status.eq.descoberto,professional_id.is.null)&status=neq.cancelado&is_demo=eq.false"),
-      adminRest<ShiftRow[]>(`shifts?select=id,start_at&status=eq.agendado&professional_id=not.is.null&start_at=lte.${nowIso}`),
-      adminRest<AttendanceRow[]>("shift_attendance?select=shift_id&check_in_at=not.is.null&check_out_at=is.null"),
+      adminRest<ShiftRow[]>(`shifts?select=id,start_at&status=eq.agendado&professional_id=not.is.null&is_demo=eq.false&start_at=lte.${nowIso}`),
+      adminRest<AttendanceRow[]>("shift_attendance?select=shift_id&check_in_at=not.is.null&check_out_at=is.null&is_demo=eq.false"),
       adminRest<IncidentRow[]>("incidents?select=id,patient_id,professional_id&status=in.(aberta,em_analise)&is_demo=eq.false&order=created_at.desc&limit=6"),
       adminRest<ShiftRow[]>("shifts?select=*&status=neq.cancelado&is_demo=eq.false&order=start_at.desc&limit=12"),
       adminRest<ShiftRow[]>(`shifts?select=id,start_at&status=eq.agendado&is_demo=eq.false&professional_confirmed_at=is.null&or=(professional_id.not.is.null,replacement_professional_id.not.is.null)&and=(start_at.gte.${nowIso},start_at.lte.${new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString()})`),
@@ -110,14 +110,14 @@ export default async function handler(
 
     const completedShiftIds = recentlyCompletedShifts.map((s) => s.id);
     const completedWithEvolution = completedShiftIds.length
-      ? await adminRest<Array<{ shift_id: string }>>(`care_records?select=shift_id&record_type=eq.evolucao&is_finalized=eq.true&shift_id=${inFilter(completedShiftIds)}`)
+      ? await adminRest<Array<{ shift_id: string }>>(`care_records?select=shift_id&record_type=eq.evolucao&is_finalized=eq.true&is_demo=eq.false&shift_id=${inFilter(completedShiftIds)}`)
       : [];
     const shiftsMissingEvolution = completedShiftIds.filter((id) => !completedWithEvolution.some((record) => record.shift_id === id)).length;
 
     const pendingOutShiftIds = pendingCheckOutAttendance.map((a) => a.shift_id);
     const pendingOutShifts = pendingOutShiftIds.length
       ? await adminRest<ShiftRow[]>(
-          `shifts?select=id&end_at=lte.${nowIso}&id=${inFilter(pendingOutShiftIds)}`,
+          `shifts?select=id&end_at=lte.${nowIso}&is_demo=eq.false&id=${inFilter(pendingOutShiftIds)}`,
         )
       : [];
 
